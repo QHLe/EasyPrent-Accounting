@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import unittest
 
-from tests.support import temporary_database
+from tests.support import temporary_database, temporary_legacy_database
 from easyprent_accounting.legacy_schema import schema_fingerprint
 from easyprent_accounting.schema_v1 import apply_schema_v1
 
@@ -31,7 +31,7 @@ class DatabaseInitializationTests(unittest.TestCase):
                 connection.close()
 
             with self.assertRaisesRegex(RuntimeError, "versioned schema"):
-                database.initialize()
+                database.initialize_legacy()
 
             connection = database.connect()
             try:
@@ -42,7 +42,7 @@ class DatabaseInitializationTests(unittest.TestCase):
         self.assertEqual(after, before)
 
     def test_initialize_database_creates_an_empty_database(self) -> None:
-        with temporary_database() as database:
+        with temporary_legacy_database() as database:
             connection = database.connect()
             try:
                 organization_count = connection.execute(
@@ -54,7 +54,7 @@ class DatabaseInitializationTests(unittest.TestCase):
         self.assertEqual(organization_count, 0)
 
     def test_initialize_database_prepares_settlement_payment_assignment_storage(self) -> None:
-        with temporary_database() as database:
+        with temporary_legacy_database() as database:
             connection = database.connect()
             try:
                 tables = {
@@ -97,7 +97,7 @@ class DatabaseInitializationTests(unittest.TestCase):
             finally:
                 connection.close()
 
-            database.initialize()
+            database.initialize_legacy()
             connection = database.connect()
             try:
                 columns = {
@@ -142,7 +142,7 @@ class DatabaseInitializationTests(unittest.TestCase):
             connection.commit()
             connection.close()
 
-            database.initialize()
+            database.initialize_legacy()
             connection = database.connect(rows=True)
             try:
                 lease = connection.execute(

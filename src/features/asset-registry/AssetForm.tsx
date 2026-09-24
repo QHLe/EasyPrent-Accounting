@@ -38,7 +38,7 @@ export function AssetForm({ type, initialData, onSave, onCancel, properties = []
 
   // Building state
   const [propertyId, setPropertyId] = useState<number | ''>(initialData?.property_id || '');
-  const [yearBuilt] = useState<number | ''>(initialData?.year_built || '');
+  const [yearBuilt, setYearBuilt] = useState<number | ''>(initialData?.year_built ?? '');
   
   // Unit state
   const [buildingId, setBuildingId] = useState<number | ''>(initialData?.building_id || '');
@@ -123,6 +123,16 @@ export function AssetForm({ type, initialData, onSave, onCancel, properties = []
               <option value="">-- Keine Anlage --</option>
               {properties.map(p => <option key={p.id} value={p.id}>{p.name}</option>)}
             </select>
+          </div>
+        )}
+
+        {type === 'building' && (
+          <div className="form-group">
+            <label>Baujahr
+              <input type="number" min="0" max="9999" value={yearBuilt}
+                onChange={event => setYearBuilt(event.target.value ? Number(event.target.value) : '')}
+                className="input" />
+            </label>
           </div>
         )}
 

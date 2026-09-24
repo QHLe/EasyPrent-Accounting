@@ -111,7 +111,7 @@ export function LeaseForm({ initialData, tenants, onSave, onCancel }: Props) {
           </div>
           <div className="form-group" style={{ flex: 1 }}>
             <label>Wohnung</label>
-            <select value={unitId} onChange={e => setUnitId(e.target.value ? Number(e.target.value) : '')} className="input">
+            <select value={unitId} onChange={e => { setUnitId(e.target.value ? Number(e.target.value) : ''); setRoomId(''); }} className="input">
               <option value="">-- Keine --</option>
               {assets?.units.map(u => <option key={u.id} value={u.id}>{u.label}</option>)}
             </select>

@@ -377,6 +377,8 @@ def restore_database(
         _check_integrity(saved)
         if schema_fingerprint(saved) not in (SUPPORTED_LEGACY_FINGERPRINTS | {EXPECTED_SCHEMA_FINGERPRINT}):
             raise MigrationFailure("backup schema is neither frozen Legacy nor schema v1")
+        if saved.execute("PRAGMA foreign_key_check").fetchone() is not None:
+            raise MigrationFailure("Backup foreign key check failed")
         expected_digest = _content_digest(saved)
         candidate = _dated_sidecar(active, "restore-staging")
         _reserve_database_file(candidate)

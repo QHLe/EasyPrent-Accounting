@@ -67,7 +67,12 @@ def _systemd_path(value: str) -> str:
     return value.replace("%", "%%")
 
 
-def render_systemd_unit(project_root: Path, runtime_user: str) -> str:
+def render_systemd_unit(
+    project_root: Path,
+    runtime_user: str,
+    *,
+    database_path: Path | None = None,
+) -> str:
     """Produce a canonical unit with literal paths and a validated account name.
 
     ``project_root`` must be absolute. Path existence and account lookup are
@@ -76,6 +81,13 @@ def render_systemd_unit(project_root: Path, runtime_user: str) -> str:
     project_root = Path(project_root)
     if not project_root.is_absolute():
         raise ValueError("project_root must be an absolute path")
+    database_path = (
+        Path(database_path)
+        if database_path is not None
+        else project_root / "easyprent_accounting.db"
+    )
+    if not database_path.is_absolute():
+        raise ValueError("database_path must be an absolute path")
     if not re.fullmatch(r"[A-Za-z_][A-Za-z0-9_-]{0,30}", runtime_user):
         raise ValueError("runtime_user must be a portable Unix account name")
     if runtime_user == "root":
@@ -99,6 +111,7 @@ def render_systemd_unit(project_root: Path, runtime_user: str) -> str:
         "RestartSec=5\n"
         "Environment=PYTHONUNBUFFERED=1\n"
         f"Environment={_systemd_string('EASYPRENT_PROJECT_ROOT=' + str(project_root))}\n"
+        f"Environment={_systemd_string('EASYPRENT_DB_PATH=' + str(database_path))}\n"
         "\n"
         "[Install]\n"
         "WantedBy=multi-user.target\n"
@@ -212,7 +225,12 @@ def _await_stable_health(
         raise RuntimeError(f"canonical systemd unit lost HTTP health: {HEALTH_URL}")
 
 
-def _probe_runtime_python_access(project_root: Path, python: Path, account: pwd.struct_passwd) -> None:
+def _probe_runtime_python_access(
+    project_root: Path,
+    python: Path,
+    database_path: Path,
+    account: pwd.struct_passwd,
+) -> None:
     """Exercise Python, cwd and SQLite file access as the runtime account.
 
     The child leaves ``cwd`` and re-enters it after dropping privileges, since
@@ -244,13 +262,13 @@ import sys
 import tempfile
 
 root = sys.argv[1]
+database = sys.argv[2]
 try:
     os.chdir('/')
     os.chdir(root)
 except OSError as exc:
     sys.exit(f'project root is inaccessible: {exc}')
 
-database = os.path.join(root, 'easyprent_accounting.db')
 if os.path.lexists(database):
     try:
         descriptor = os.open(database, os.O_RDWR)
@@ -259,12 +277,12 @@ if os.path.lexists(database):
         sys.exit(f'database lacks read/write access: {exc}')
 
 try:
-    with tempfile.NamedTemporaryFile(prefix='.easyprent-preflight.', dir=root) as probe:
+    with tempfile.NamedTemporaryFile(prefix='.easyprent-preflight.', dir=os.path.dirname(database)) as probe:
         probe.write(b'x')
         probe.flush()
         os.fsync(probe.fileno())
 except OSError as exc:
-    sys.exit(f'cannot create SQLite journal/WAL files in project root: {exc}')
+    sys.exit(f'cannot create SQLite journal/WAL files beside database: {exc}')
 """
     command = [
         str(python),
@@ -272,6 +290,7 @@ except OSError as exc:
         "-c",
         probe_script,
         str(project_root),
+        str(database_path),
     ]
     try:
         completed = subprocess.run(command, **options)
@@ -291,16 +310,23 @@ def validate_systemd_unit(
     project_root: Path,
     runtime_user: str,
     *,
+    database_path: Path | None = None,
     run_command: CommandRunner | None = None,
 ) -> None:
     """Preflight before package or unit mutation using runtime credentials.
 
-    This creates and removes one probe file in the project root to test SQLite
-    journal/WAL permissions, plus a disposable unit under the system temp dir.
+    This creates and removes one probe file beside the configured database to
+    test SQLite journal/WAL permissions, plus a disposable unit under the
+    system temp dir.
     Neither an existing database nor an installed unit is modified.
     """
     project_root = Path(project_root)
-    rendered = render_systemd_unit(project_root, runtime_user)
+    database_path = (
+        Path(database_path)
+        if database_path is not None
+        else project_root / "easyprent_accounting.db"
+    )
+    rendered = render_systemd_unit(project_root, runtime_user, database_path=database_path)
     if not project_root.is_dir():
         raise ValueError(f"project directory does not exist: {project_root}")
     try:
@@ -312,7 +338,7 @@ def validate_systemd_unit(
     python = project_root / ".venv" / "bin" / "python"
     if not python.is_file() or not os.access(python, os.X_OK):
         raise ValueError(f"runtime Python is not executable: {python}")
-    _probe_runtime_python_access(project_root, python, account)
+    _probe_runtime_python_access(project_root, python, database_path, account)
     if run_command is None:
         run_command = _subprocess_runner
 
@@ -459,6 +485,7 @@ def deploy_systemd_unit(
     project_root: Path,
     runtime_user: str,
     *,
+    database_path: Path | None = None,
     unit_directory: Path = DEFAULT_UNIT_DIRECTORY,
     run_command: CommandRunner | None = None,
     start_if_inactive: bool = True,
@@ -481,8 +508,13 @@ def deploy_systemd_unit(
         run_command = _subprocess_runner
     if health_probe is None:
         health_probe = _http_health_probe
-    validate_systemd_unit(project_root, runtime_user, run_command=run_command)
-    rendered = render_systemd_unit(project_root, runtime_user)
+    validate_systemd_unit(
+        project_root,
+        runtime_user,
+        database_path=database_path,
+        run_command=run_command,
+    )
+    rendered = render_systemd_unit(project_root, runtime_user, database_path=database_path)
 
     canonical_path = unit_directory / CANONICAL_SERVICE_NAME
     legacy_path = unit_directory / LEGACY_SERVICE_NAME
@@ -570,26 +602,32 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(argv)
     if args.command != "install" and args.preserve_inactive:
         parser.error("--preserve-inactive applies only to install")
-    if args.command != "preflight" and (args.database or args.report or args.require_ready):
-        parser.error("--database, --report, and --require-ready apply only to preflight")
+    if args.command != "preflight" and (args.report or args.require_ready):
+        parser.error("--report and --require-ready apply only to preflight")
+    if args.database is not None:
+        database_path = args.database.expanduser().absolute()
+    elif "EASYPRENT_DB_PATH" in os.environ:
+        database_path = Path(os.environ["EASYPRENT_DB_PATH"]).expanduser().absolute()
+    else:
+        database_path = args.project_root / "easyprent_accounting.db"
     try:
         if args.command == "validate":
-            validate_systemd_unit(args.project_root, args.runtime_user)
+            validate_systemd_unit(args.project_root, args.runtime_user, database_path=database_path)
         elif args.command == "preflight":
-            validate_systemd_unit(args.project_root, args.runtime_user)
-            database = args.database or args.project_root / "easyprent_accounting.db"
-            result = preflight_database(database, report_path=args.report)
+            validate_systemd_unit(args.project_root, args.runtime_user, database_path=database_path)
+            result = preflight_database(database_path, report_path=args.report)
             print(json.dumps(result, sort_keys=True))
             if args.require_ready and result["database_state"] == "legacy":
                 raise ValueError(
                     "Legacy database requires explicit cutover before installation: "
-                    f"easyprent-accounting migrate --database {shlex.quote(str(database))} --cutover "
+                    f"easyprent-accounting migrate --database {shlex.quote(str(database_path))} --cutover "
                     f"(dry-run report: {result['migration_report']})"
                 )
         else:
             deploy_systemd_unit(
                 args.project_root,
                 args.runtime_user,
+                database_path=database_path,
                 start_if_inactive=not args.preserve_inactive,
             )
     except (OSError, RuntimeError, ValueError) as exc:

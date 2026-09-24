@@ -10,7 +10,7 @@ from unittest import mock
 
 from easyprent_accounting import cli
 from easyprent_accounting.config import get_global_config, load_config
-from tests.support import mocked_global_config, temporary_database
+from tests.support import mocked_global_config, temporary_legacy_database
 
 
 class EasyPrentCliTests(unittest.TestCase):
@@ -95,7 +95,7 @@ class EasyPrentCliTests(unittest.TestCase):
 
 
     def test_start_aborts_legacy_database_before_spawning_server(self) -> None:
-        database = self.enterContext(temporary_database())
+        database = self.enterContext(temporary_legacy_database())
         before = database.path.read_bytes()
         config = load_config({
             "EASYPRENT_PROJECT_ROOT": str(self.project_root),
@@ -112,7 +112,7 @@ class EasyPrentCliTests(unittest.TestCase):
         self.assertIn("migrate --database", errors.getvalue())
 
     def test_restart_preserves_running_server_when_database_is_legacy(self) -> None:
-        database = self.enterContext(temporary_database())
+        database = self.enterContext(temporary_legacy_database())
         config = load_config({
             "EASYPRENT_PROJECT_ROOT": str(self.project_root),
             "EASYPRENT_DB_PATH": str(database.path),

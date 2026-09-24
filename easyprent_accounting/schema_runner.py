@@ -130,19 +130,31 @@ def run_migrations(
     if any(not migration.name.strip() for migration in migrations):
         raise MigrationError("migration names must be non-empty")
 
+    def validate_history(history: list[tuple[int, str]]) -> None:
+        if len(history) > len(migrations):
+            raise MigrationError("database schema version is newer than supplied migrations")
+        if any(
+            recorded_name != migrations[version - 1].name
+            for version, recorded_name in history
+        ):
+            raise MigrationError("recorded migration differs from supplied history")
+
     history = _history(connection)
-    if len(history) > len(migrations):
-        raise MigrationError("database schema version is newer than supplied migrations")
-    if any(
-        recorded_name != migrations[version - 1].name
-        for version, recorded_name in history
-    ):
-        raise MigrationError("recorded migration differs from supplied history")
+    validate_history(history)
 
     applied: list[int] = []
     for migration in migrations[len(history) :]:
         try:
             connection.execute("BEGIN IMMEDIATE")
+            # Another process may have migrated the database since the first
+            # history read. Recheck while holding SQLite's write lock.
+            locked_history = _history(connection)
+            validate_history(locked_history)
+            if len(locked_history) >= migration.version:
+                connection.rollback()
+                continue
+            if len(locked_history) != migration.version - 1:
+                raise MigrationError("migration history changed unexpectedly")
             connection.execute(
                 """
                 CREATE TABLE IF NOT EXISTS schema_migrations (

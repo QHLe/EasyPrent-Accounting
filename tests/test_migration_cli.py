@@ -292,6 +292,36 @@ class MigrationCliTests(unittest.TestCase):
             self.assertEqual(active.read_bytes(), before)
             self.assertEqual(list(root.glob("*.pre-restore-*.db")), [])
 
+    def test_restore_rejects_v1_backup_with_broken_foreign_key(self) -> None:
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            active = root / "active.db"
+            backup = root / "broken-v1.db"
+            create_legacy_fixture(active)
+            code, _, stderr = self._call(
+                ["migrate", "--database", str(active), "--cutover"], root
+            )
+            self.assertEqual(code, 0, stderr)
+            backup.write_bytes(active.read_bytes())
+            with sqlite3.connect(backup) as damaged:
+                damaged.execute("PRAGMA foreign_keys = OFF")
+                damaged.execute(
+                    "UPDATE expense_documents SET expense_id = 999 WHERE id = 10"
+                )
+                self.assertEqual(damaged.execute("PRAGMA integrity_check").fetchone()[0], "ok")
+                self.assertNotEqual(damaged.execute("PRAGMA foreign_key_check").fetchall(), [])
+            before = active.read_bytes()
+
+            code, _, stderr = self._call(
+                ["restore", "--database", str(active), "--backup", str(backup)], root
+            )
+
+            self.assertEqual(code, 1)
+            self.assertIn("foreign key", stderr.lower())
+            self.assertEqual(active.read_bytes(), before)
+            self.assertEqual(list(root.glob("*.pre-restore-*.db")), [])
+            self.assertEqual(list(root.glob("*.restore-staging-*.db")), [])
+
     def test_cutover_and_restore_preserve_active_file_owner_and_mode(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

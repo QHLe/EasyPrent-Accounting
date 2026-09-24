@@ -9,14 +9,13 @@ import { LeaseForm } from './LeaseForm';
 vi.mock('../../api/client', () => ({
   apiClient: { GET: vi.fn() },
 }));
-vi.mock('../asset-registry', () => ({
-  useAssetRegistry: () => ({
-    assets: {
-      units: [{ id: 1, label: 'Wohnung 1' }],
-      rooms: [],
-    },
-  }),
-}));
+vi.mock('../asset-registry', () => {
+  const assets = {
+    units: [{ id: 1, label: 'Wohnung 1' }, { id: 2, label: 'Wohnung 2' }],
+    rooms: [{ id: 101, unit_id: 1, label: 'Zimmer 1' }, { id: 201, unit_id: 2, label: 'Zimmer 2' }],
+  };
+  return { useAssetRegistry: () => ({ assets }) };
+});
 vi.mock('../linked-documents', () => ({
   LinkedDocumentsPanel: () => null,
 }));
@@ -66,11 +65,11 @@ describe('lease GnuCash NK account selection', () => {
     container.remove();
   });
 
-  async function renderForm() {
+  async function renderForm(initialData = lease) {
     await act(async () => {
       root.render(
         <LeaseForm
-          initialData={lease}
+          initialData={initialData}
           tenants={[{ id: 1, full_name: 'Mieterin' }]}
           onSave={onSave}
           onCancel={() => {}}
@@ -143,4 +142,22 @@ describe('lease GnuCash NK account selection', () => {
       }),
     );
   });
+  it('clears a room when the lease moves to another unit', async () => {
+    await renderForm({ ...lease, room_id: 101 });
+
+    const unitSelect = Array.from(container.querySelectorAll('select')).find(
+      select => select.parentElement?.querySelector('label')?.textContent === 'Wohnung',
+    );
+    expect(unitSelect).toBeDefined();
+    act(() => {
+      if (unitSelect) unitSelect.value = '2';
+      unitSelect?.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await submit();
+
+    expect(onSave).toHaveBeenCalledWith(
+      expect.objectContaining({ unit_id: 2, room_id: null }),
+    );
+  });
+
 });

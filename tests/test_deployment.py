@@ -125,6 +125,26 @@ class DeploymentTests(unittest.TestCase):
         self.assertNotIn("Alias=", unit)
         self.assertNotIn("easy-prent.service", unit)
 
+    def test_deployment_uses_custom_database_in_service_unit(self) -> None:
+        database = self.root / 'other 20% "Rent"' / "accounting.db"
+        database.parent.mkdir()
+
+        deploy_systemd_unit(
+            self.project_root,
+            self.runtime_user,
+            database_path=database,
+            unit_directory=self.unit_directory,
+            run_command=self.systemd,
+            health_probe=lambda: True,
+            sleep=lambda _: None,
+        )
+
+        unit = (self.unit_directory / CANONICAL_SERVICE_NAME).read_text(encoding="utf-8")
+        self.assertIn(
+            f'Environment="EASYPRENT_DB_PATH={self.root}/other 20%% \\"Rent\\"/accounting.db"\n',
+            unit,
+        )
+
     def test_invalid_user_names_are_rejected_before_systemd_commands(self) -> None:
         for runtime_user in ('bad name', 'bad&name', 'bad%name', 'bad"name', "bad'name"):
             with self.subTest(runtime_user=runtime_user):
@@ -179,7 +199,11 @@ class DeploymentTests(unittest.TestCase):
             )
 
         self.assertEqual(status, 0)
-        validate_mock.assert_called_once_with(self.project_root, self.runtime_user)
+        validate_mock.assert_called_once_with(
+            self.project_root,
+            self.runtime_user,
+            database_path=self.project_root / "easyprent_accounting.db",
+        )
         deploy_mock.assert_not_called()
 
     def test_public_preflight_validates_without_publishing_or_stopping_a_unit(self) -> None:
@@ -279,6 +303,22 @@ class DeploymentTests(unittest.TestCase):
             )
 
         self.assertEqual(database.read_bytes(), b"existing database")
+        self.assertEqual(self.systemd.commands, [])
+
+    def test_preflight_checks_custom_database_access_as_runtime_user(self) -> None:
+        database = self.root / "other database" / "accounting.db"
+        database.parent.mkdir()
+        database.write_bytes(b"existing database")
+        database.chmod(0o400)
+
+        with self.assertRaisesRegex(ValueError, "database.*read/write"):
+            validate_systemd_unit(
+                self.project_root,
+                self.runtime_user,
+                database_path=database,
+                run_command=self.systemd,
+            )
+
         self.assertEqual(self.systemd.commands, [])
 
     def test_preflight_rejects_project_root_without_sqlite_journal_creation(self) -> None:
@@ -618,6 +658,24 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(database.read_bytes(), before)
         self.assertEqual(list(self.project_root.glob("*.legacy-backup-*.db")), [])
 
+    def test_install_preflight_rejects_configured_database_symlink(self) -> None:
+        database = self.root / "real.db"
+        prepare_database(database)
+        configured_path = self.project_root / "configured.db"
+        configured_path.symlink_to(database)
+
+        with mock.patch.object(deployment, "validate_systemd_unit"), \
+             redirect_stdout(StringIO()), redirect_stderr(StringIO()) as error:
+            with self.assertRaises(SystemExit) as caught:
+                deployment.main([
+                    "preflight", "--project-root", str(self.project_root),
+                    "--runtime-user", self.runtime_user,
+                    "--database", str(configured_path),
+                ])
+
+        self.assertEqual(caught.exception.code, 1)
+        self.assertIn("database must be a regular file", error.getvalue())
+
     def test_install_preflight_rejects_v1_with_incompatible_migration_history(self) -> None:
         database = self.project_root / "easyprent_accounting.db"
         prepare_database(database)
@@ -667,6 +725,22 @@ class DeploymentTests(unittest.TestCase):
         self.assertEqual(json.loads(output.getvalue())["database_state"], "legacy")
         self.assertIn("migrate --database", error.getvalue())
         self.assertIn("--cutover", error.getvalue())
+
+    def test_install_cli_passes_custom_database_to_deployment(self) -> None:
+        database = self.root / "custom.db"
+        with mock.patch.object(deployment, "deploy_systemd_unit") as deploy:
+            status = deployment.main([
+                "install", "--project-root", str(self.project_root),
+                "--runtime-user", self.runtime_user, "--database", str(database),
+            ])
+
+        self.assertEqual(status, 0)
+        deploy.assert_called_once_with(
+            self.project_root,
+            self.runtime_user,
+            database_path=database,
+            start_if_inactive=True,
+        )
 
 
 if __name__ == "__main__":

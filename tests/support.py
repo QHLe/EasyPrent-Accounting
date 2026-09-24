@@ -19,10 +19,11 @@ import uvicorn
 from easyprent_accounting.asgi import create_asgi_app
 from easyprent_accounting.config import AppConfig, SenderAddress, get_global_config, load_config, set_global_config
 from easyprent_accounting.db import SCHEMA, initialize_database
-from easyprent_accounting.runtime_schema import prepare_database
-from tests.fixtures.demo_data import seed_demo_data
 from easyprent_accounting.integrations.gnucash import GnuCashReader
 from easyprent_accounting.integrations.paperless import PaperlessAdapter
+from easyprent_accounting.runtime_schema import MIGRATIONS, prepare_database
+from easyprent_accounting.schema_runner import run_migrations
+from tests.fixtures.demo_data import seed_demo_data, seed_legacy_demo_data
 
 
 @dataclass(frozen=True)
@@ -90,11 +91,15 @@ class TemporaryDatabase:
         return connection
 
     def initialize(self) -> None:
-        initialize_database(str(self.path))
+        prepare_database(self.path)
+
+    def initialize_legacy(self) -> None:
+        initialize_database(self.path)
 
     def seed(self) -> None:
         connection = self.connect()
         try:
+            connection.execute("PRAGMA foreign_keys = ON")
             seed_demo_data(connection)
             connection.commit()
         finally:
@@ -113,8 +118,12 @@ def asgi_test_client(
         project_root=database.path.parent,
         sender=SenderAddress(),
     )
+    prepare_database(database.path)
     return TestClient(
-        create_asgi_app(config, gnucash_reader=gnucash_reader, paperless=paperless),
+        create_asgi_app(
+            config, gnucash_reader=gnucash_reader, paperless=paperless,
+            validate_schema_on_startup=True,
+        ),
         raise_server_exceptions=False,
     )
 
@@ -124,7 +133,8 @@ def in_memory_database(*, seeded: bool = True) -> sqlite3.Connection:
 
     connection = sqlite3.connect(":memory:")
     connection.row_factory = sqlite3.Row
-    connection.executescript(SCHEMA)
+    connection.execute("PRAGMA foreign_keys = ON")
+    run_migrations(connection, MIGRATIONS)
     if seeded:
         seed_demo_data(connection)
         connection.commit()
@@ -142,4 +152,26 @@ def temporary_database(
             database.initialize()
         if seeded:
             database.seed()
+        yield database
+
+
+def in_memory_legacy_database(*, seeded: bool = True) -> sqlite3.Connection:
+    """Create the retired schema for Legacy compatibility tests only."""
+
+    connection = sqlite3.connect(":memory:")
+    connection.row_factory = sqlite3.Row
+    connection.execute("PRAGMA foreign_keys = ON")
+    connection.executescript(SCHEMA)
+    if seeded:
+        seed_legacy_demo_data(connection)
+        connection.commit()
+    return connection
+
+
+@contextmanager
+def temporary_legacy_database() -> Iterator[TemporaryDatabase]:
+    """Create a Legacy file for migration and rejection tests only."""
+
+    with temporary_database(initialized=False) as database:
+        database.initialize_legacy()
         yield database

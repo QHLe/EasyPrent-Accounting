@@ -6,6 +6,7 @@ from contextlib import redirect_stderr
 from io import StringIO
 import os
 import sqlite3
+import threading
 import unittest
 from unittest import mock
 
@@ -14,9 +15,10 @@ from easyprent_accounting.asgi import create_asgi_app
 from easyprent_accounting.config import AppConfig
 from fastapi.testclient import TestClient
 from easyprent_accounting.runtime_schema import prepare_database
+from easyprent_accounting import schema_runner
 from easyprent_accounting.migration import migrate_database
 from tests.legacy_fixture import create_legacy_fixture
-from tests.support import temporary_database
+from tests.support import temporary_database, temporary_legacy_database
 
 
 class ServerLifecycleTests(unittest.TestCase):
@@ -35,8 +37,52 @@ class ServerLifecycleTests(unittest.TestCase):
                 1,
             )
 
+    def test_concurrent_first_starts_preserve_initialized_database_and_writes(self) -> None:
+        database = self.enterContext(temporary_database(initialized=False))
+        creator_paused = threading.Event()
+        resume_creator = threading.Event()
+        errors: list[BaseException] = []
+        original_history = schema_runner._history
+
+        def synchronized_history(connection: sqlite3.Connection) -> list[tuple[int, str]]:
+            history = original_history(connection)
+            if threading.current_thread() is creator and history == [] and not creator_paused.is_set():
+                creator_paused.set()
+                if not resume_creator.wait(10):
+                    raise TimeoutError('creator startup was not resumed')
+            return history
+
+        def start_creator() -> None:
+            try:
+                prepare_database(database.path)
+            except BaseException as error:
+                errors.append(error)
+
+        creator = threading.Thread(target=start_creator, name='database-creator')
+        with mock.patch.object(schema_runner, '_history', synchronized_history):
+            creator.start()
+            try:
+                self.assertTrue(creator_paused.wait(10), 'creator did not reach schema history')
+                prepare_database(database.path)
+                with database.connect() as connection:
+                    connection.execute(
+                        "INSERT INTO organizations (name, organization_type) VALUES ('Persisted', 'owner')"
+                    )
+                    connection.commit()
+            finally:
+                resume_creator.set()
+                creator.join(10)
+
+        self.assertFalse(creator.is_alive())
+        self.assertEqual(errors, [])
+        with database.connect() as connection:
+            self.assertEqual(
+                connection.execute("SELECT name FROM organizations").fetchall(),
+                [('Persisted',)],
+            )
+
     def test_legacy_database_aborts_without_mutation_or_binding_a_port(self) -> None:
-        database = self.enterContext(temporary_database())
+        database = self.enterContext(temporary_legacy_database())
         before = database.path.read_bytes()
         errors = StringIO()
         with mock.patch.dict(os.environ, {"EASYPRENT_DB_PATH": str(database.path)}):
@@ -73,7 +119,7 @@ class ServerLifecycleTests(unittest.TestCase):
         self.assertEqual(database.path.read_bytes(), before)
 
     def test_asgi_lifespan_rejects_legacy_before_accepting_requests(self) -> None:
-        database = self.enterContext(temporary_database())
+        database = self.enterContext(temporary_legacy_database())
         before = database.path.read_bytes()
         app = create_asgi_app(
             AppConfig(db_path=database.path, project_root=database.path.parent),

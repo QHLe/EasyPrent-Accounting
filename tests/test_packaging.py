@@ -395,24 +395,28 @@ print(len(doc))
         shutil.which("npm") and shutil.which("systemd-analyze") and os.geteuid() != 0,
         "dry-run needs npm, systemd-analyze, and a non-root checkout owner",
     )
-    def test_install_script_dry_run_checks_legacy_migration_without_installing(self) -> None:
+    def test_install_script_dry_run_checks_configured_legacy_database_without_installing(self) -> None:
         project_root = self._copy_project_source()
         shutil.copy2(REPOSITORY_ROOT / "install.sh", project_root / "install.sh")
-        database = project_root / "easyprent_accounting.db"
+        database = project_root / "other database" / "active.db"
+        database.parent.mkdir()
         create_legacy_fixture(database)
         before = database.read_bytes()
+        env = {**os.environ, "EASYPRENT_DB_PATH": str(database)}
 
         completed = subprocess.run(
             ["bash", str(project_root / "install.sh"), "--dry-run"],
-            cwd=project_root, capture_output=True, text=True,
+            cwd=project_root, env=env, capture_output=True, text=True,
         )
 
         self.assertEqual(completed.returncode, 0, completed.stderr + completed.stdout)
         self.assertIn('"database_state": "legacy"', completed.stdout)
+        self.assertIn(f'"database": "{database}"', completed.stdout)
         self.assertEqual(database.read_bytes(), before)
         self.assertFalse((project_root / ".venv").exists())
-        self.assertEqual(len(list(project_root.glob("*.legacy-backup-*.db"))), 1)
-        reports = list(project_root.glob("*.migration-report-*.json"))
+        self.assertFalse((project_root / "easyprent_accounting.db").exists())
+        self.assertEqual(len(list(database.parent.glob("*.legacy-backup-*.db"))), 1)
+        reports = list(database.parent.glob("*.migration-report-*.json"))
         self.assertEqual(len(reports), 1)
         self.assertTrue(json.loads(reports[0].read_text(encoding="utf-8"))["success"])
 

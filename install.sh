@@ -66,11 +66,25 @@ if [[ "$(stat -c '%u' "$PROJECT_DIR/.venv")" != "$PROJECT_OWNER_UID" ]]; then
   exit 1
 fi
 
+DATABASE_PATH="$(
+  "${OWNER_COMMAND[@]}" "$VENV_PYTHON" -c '
+import sys
+from pathlib import Path
+
+if sys.argv[2] == "set":
+    database = Path(sys.argv[3]).expanduser()
+else:
+    database = Path(sys.argv[1]) / "easyprent_accounting.db"
+print(database.absolute())
+' "$PROJECT_DIR" "${EASYPRENT_DB_PATH+set}" "${EASYPRENT_DB_PATH-}"
+)"
+
 echo "Prüfe Laufzeitbenutzer, ASGI-Unit und Datenbankschema …"
 PREFLIGHT_ARGS=(
   preflight
   --project-root "$PROJECT_DIR"
   --runtime-user "$PROJECT_OWNER"
+  --database "$DATABASE_PATH"
 )
 if [[ "$DRY_RUN" -eq 0 ]]; then
   PREFLIGHT_ARGS+=(--require-ready)
@@ -94,6 +108,7 @@ DEPLOY_COMMAND=(
   -m easyprent_accounting.deployment install
   --project-root "$PROJECT_DIR"
   --runtime-user "$PROJECT_OWNER"
+  --database "$DATABASE_PATH"
 )
 if [[ "$(id -u)" -eq 0 ]]; then
   "${DEPLOY_COMMAND[@]}"

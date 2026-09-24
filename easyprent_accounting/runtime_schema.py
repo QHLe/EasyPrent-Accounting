@@ -25,17 +25,14 @@ def _migration_instruction(path: Path) -> str:
     )
 
 
-def _initialize_empty_database(path: Path, *, newly_created: bool) -> None:
+def _initialize_empty_database(path: Path) -> None:
+    connection = sqlite3.connect(path)
     try:
-        connection = sqlite3.connect(path)
-        try:
-            run_migrations(connection, MIGRATIONS)
-        finally:
-            connection.close()
-    except BaseException:
-        if newly_created:
-            path.unlink(missing_ok=True)
-        raise
+        run_migrations(connection, MIGRATIONS)
+    finally:
+        # A concurrent starter may have initialized and written to this same
+        # file. Never remove it after a failed attempt to initialize it.
+        connection.close()
 
 
 def prepare_database(path: Path) -> None:
@@ -50,7 +47,7 @@ def prepare_database(path: Path) -> None:
         except FileExistsError:
             return prepare_database(path)
         os.close(descriptor)
-        _initialize_empty_database(path, newly_created=True)
+        _initialize_empty_database(path)
         return
 
     if not path.is_file():
@@ -77,6 +74,6 @@ def prepare_database(path: Path) -> None:
     # schema_version == 0 means there are no application tables. The runner
     # checks again before writing, so a concurrent schema change is rejected.
     try:
-        _initialize_empty_database(path, newly_created=False)
+        _initialize_empty_database(path)
     except MigrationError as error:
         raise RuntimeError(_migration_instruction(path)) from error

@@ -2,6 +2,16 @@ import sqlite3
 from decimal import Decimal
 
 def seed_demo_data(connection: sqlite3.Connection) -> None:
+    """Populate the production v1 schema with representative demo rows."""
+    _seed_demo_data(connection, legacy_expenses=False)
+
+
+def seed_legacy_demo_data(connection: sqlite3.Connection) -> None:
+    """Populate Legacy tables for compatibility tests only."""
+    _seed_demo_data(connection, legacy_expenses=True)
+
+
+def _seed_demo_data(connection: sqlite3.Connection, *, legacy_expenses: bool) -> None:
     connection.execute(
         "INSERT INTO organizations (name, organization_type) VALUES (?, ?)",
         ("EasyPrent Demo Verwaltung", "property_management"),
@@ -80,76 +90,57 @@ def seed_demo_data(connection: sqlite3.Connection) -> None:
 
     expenses = [
         (
-            property_id,
-            "property",
-            property_id,
-            "Heizung",
-            "Stadtwerke Berlin",
-            "Heizung",
-            "4200.00",
-            "area",
-            "one_time",
-            "one_time",
-            None,
-            None,
-            None,
-            None,
-            "1",
-            "2025-12-31",
-            "2025-12-31",
-            "2025-12-31",
+            "property", property_id, "Heizung", "Stadtwerke Berlin", "Heizung",
+            "4200.00", "area", "one_time", None, None, None, "1",
+            "2025-12-31", "2025-12-31", "2025-12-31",
         ),
         (
-            property_id,
-            "property",
-            property_id,
-            "Wasser",
-            "Berliner Wasserbetriebe",
-            "Wasser",
-            "1600.00",
-            "occupants",
-            "consumption",
-            "one_time",
-            None,
-            None,
-            "m3",
-            "210.0",
-            "1",
-            None,
-            "2025-01-01",
-            "2025-12-31",
+            "property", property_id, "Wasser", "Berliner Wasserbetriebe", "Wasser",
+            "1600.00", "occupants", "consumption", None, "m3", "210.0", "1",
+            None, "2025-01-01", "2025-12-31",
         ),
         (
-            property_id,
-            "property",
-            property_id,
-            "Hausreinigung",
-            "Firma Sauber GmbH",
-            "Treppenhausreinigung",
-            "75.00",
-            "unit_count",
-            "monthly",
-            "recurring",
-            "monthly",
-            None,
-            None,
-            None,
-            "1",
-            None,
-            "2025-01-01",
-            "2025-12-31",
+            "property", property_id, "Hausreinigung", "Firma Sauber GmbH",
+            "Treppenhausreinigung", "75.00", "unit_count", "monthly", None,
+            None, None, "1", None, "2025-01-01", "2025-12-31",
         ),
     ]
-    connection.executemany(
-        """
-        INSERT INTO expense_items (
-            property_id, object_type, object_id, expense_category, beneficiary_name, label, amount,
-            allocation_method, charge_type, recurrence, interval_name, meter_id, consumption_unit,
-            consumption_value, conversion_factor, booking_date, period_start, period_end
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-        """,
-        expenses,
-    )
+    if legacy_expenses:
+        legacy_rows = []
+        for expense in expenses:
+            charge_type = expense[7]
+            recurring = charge_type in {"monthly", "quarterly", "yearly"}
+            legacy_rows.append((
+                expense[1] if expense[0] == "property" else None,
+                *expense[:8],
+                "recurring" if recurring else "one_time",
+                charge_type if recurring else None,
+                *expense[8:],
+            ))
+        connection.executemany(
+            """
+            INSERT INTO expense_items (
+                property_id, object_type, object_id, expense_category,
+                beneficiary_name, label, amount, allocation_method, charge_type,
+                recurrence, interval_name, meter_id, consumption_unit,
+                consumption_value, conversion_factor, booking_date,
+                period_start, period_end
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            legacy_rows,
+        )
+    else:
+        connection.executemany(
+            """
+            INSERT INTO expense_items (
+                object_type, object_id, expense_category, beneficiary_name,
+                label, amount, allocation_method, charge_type, meter_id,
+                consumption_unit, consumption_value, conversion_factor,
+                booking_date, period_start, period_end
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            expenses,
+        )
 
     assets = [
         (property_id, "Gebäudekörper Haus A", "720000.00", "82.0", 40, "2025-01-01", "linear"),

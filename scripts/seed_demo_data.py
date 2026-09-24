@@ -1,5 +1,4 @@
 #!/usr/bin/env python3
-import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -7,7 +6,7 @@ from pathlib import Path
 # Add project root to path
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from easyprent_accounting.db import initialize_database
+from easyprent_accounting.runtime_schema import prepare_database
 from tests.fixtures.demo_data import seed_demo_data
 
 def main():
@@ -21,7 +20,7 @@ def main():
         sys.exit(1)
         
     print(f"Initializing database at {db_path}...")
-    initialize_database(db_path)
+    prepare_database(db_path)
     
     print("Seeding demo data...")
     connection = sqlite3.connect(db_path)

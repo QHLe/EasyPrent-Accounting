@@ -6,7 +6,8 @@ import sqlite3
 import tempfile
 import unittest
 
-from easyprent_accounting.db import get_connection, initialize_database
+from easyprent_accounting.db import get_connection
+from easyprent_accounting.runtime_schema import prepare_database
 from easyprent_accounting.schema_v1 import apply_schema_v1
 from easyprent_accounting.settings import (
     export_application_data,
@@ -16,7 +17,7 @@ from easyprent_accounting.settings import (
     update_paperless_settings,
 )
 from tests.legacy_fixture import create_legacy_fixture
-from tests.support import in_memory_database
+from tests.support import in_memory_database, in_memory_legacy_database
 
 
 def _version_one_database() -> sqlite3.Connection:
@@ -119,7 +120,7 @@ class ApplicationExportContractTests(unittest.TestCase):
     def test_export_uses_one_snapshot_when_another_connection_writes(self) -> None:
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "application.sqlite"
-            initialize_database(path)
+            prepare_database(path)
             reader = get_connection(path)
             writer = get_connection(path)
             try:
@@ -204,7 +205,7 @@ class ApplicationExportContractTests(unittest.TestCase):
                 connection.close()
 
     def test_version_two_has_the_same_row_shape_on_legacy_and_v1_schemas(self) -> None:
-        legacy = in_memory_database()
+        legacy = in_memory_legacy_database()
         version_one = _version_one_database()
         try:
             legacy.execute(
@@ -284,7 +285,7 @@ class ApplicationExportContractTests(unittest.TestCase):
             connection.close()
 
     def test_legacy_round_trip_derives_columns_removed_from_v1(self) -> None:
-        connection = in_memory_database()
+        connection = in_memory_legacy_database()
         try:
             payload = export_application_data(connection)
 

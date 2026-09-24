@@ -340,12 +340,12 @@ class ExpenseServiceTests(unittest.TestCase):
         self.connection.execute(
             """
             INSERT INTO expense_items (
-                property_id, object_type, object_id, expense_category,
+                object_type, object_id, expense_category,
                 beneficiary_name, label, amount, allocation_method,
-                charge_type, recurrence, period_start, period_end
-            ) VALUES (1, 'property', 1, 'Warmwasser', 'Versorger',
+                charge_type, period_start, period_end
+            ) VALUES ('property', 1, 'Warmwasser', 'Versorger',
                       'Warmwasser', '100.00', 'occupants', 'one_time',
-                      'one_time', '2024-12-01', '2025-11-30')
+                      '2024-12-01', '2025-11-30')
             """
         )
         self.connection.commit()
@@ -939,7 +939,7 @@ class ExpenseServiceTests(unittest.TestCase):
         row = self.connection.execute(
             """
             SELECT object_type, object_id, label, amount, allocation_method, charge_type,
-                   recurrence, interval_name, booking_date, period_start, period_end
+                   booking_date, period_start, period_end
             FROM expense_items
             WHERE id = ?
             """,
@@ -1129,12 +1129,12 @@ class ExpenseServiceTests(unittest.TestCase):
         self.connection.execute(
             """
             INSERT INTO expense_items (
-                property_id, object_type, object_id, expense_category,
+                object_type, object_id, expense_category,
                 beneficiary_name, label, amount, allocation_method,
-                charge_type, recurrence, period_start, period_end
-            ) VALUES (1, 'unit', 1, 'Jahreskosten', 'Dienstleister',
+                charge_type, period_start, period_end
+            ) VALUES ('unit', 1, 'Jahreskosten', 'Dienstleister',
                       'Jahreskosten Wohnung', '365.00', 'unit_count',
-                      'one_time', 'one_time', '2025-01-01', '2025-12-31')
+                      'one_time', '2025-01-01', '2025-12-31')
             """
         )
         self.connection.commit()
@@ -1197,12 +1197,12 @@ class ExpenseServiceTests(unittest.TestCase):
         self.connection.execute(
             """
             INSERT INTO expense_items (
-                property_id, object_type, object_id, expense_category,
+                object_type, object_id, expense_category,
                 beneficiary_name, label, amount, allocation_method,
-                charge_type, recurrence, period_start, period_end
-            ) VALUES (1, 'property', 1, 'Flächenkosten', 'Dienstleister',
+                charge_type, period_start, period_end
+            ) VALUES ('property', 1, 'Flächenkosten', 'Dienstleister',
                       'Flächenkosten', '100.00', 'area', 'one_time',
-                      'one_time', '2025-01-01', '2025-12-31')
+                      '2025-01-01', '2025-12-31')
             """
         )
         self.connection.commit()
@@ -1228,12 +1228,12 @@ class ExpenseServiceTests(unittest.TestCase):
         self.connection.execute(
             """
             INSERT INTO expense_items (
-                property_id, object_type, object_id, expense_category,
+                object_type, object_id, expense_category,
                 beneficiary_name, label, amount, allocation_method,
-                charge_type, recurrence, period_start, period_end
-            ) VALUES (1, 'property', 1, 'Gemeinschaftskosten', 'Verwaltung',
+                charge_type, period_start, period_end
+            ) VALUES ('property', 1, 'Gemeinschaftskosten', 'Verwaltung',
                       'Gemeinschaftskosten', '100.00', 'area', 'one_time',
-                      'one_time', '2025-01-01', '2025-12-31')
+                      '2025-01-01', '2025-12-31')
             """
         )
         self.connection.commit()
