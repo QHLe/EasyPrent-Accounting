@@ -42,6 +42,6 @@ describe('building form', () => {
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
 
-    expect(onSave).toHaveBeenCalledWith('building', expect.objectContaining({ year_built: 1998 }));
+    expect(onSave).toHaveBeenCalledWith({ type: 'building', data: expect.objectContaining({ year_built: 1998 }) });
   });
 });

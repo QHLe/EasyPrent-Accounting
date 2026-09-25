@@ -4,9 +4,10 @@ import { LinkedDocumentsPanel } from '../linked-documents';
 import { AddressFields, type Address } from '../../components/AddressFields';
 
 type TenantWrite = components['schemas']['TenantWrite'];
+type TenantResponse = components['schemas']['TenantResponse'];
 
 interface Props {
-  initialData?: any;
+  initialData?: TenantResponse;
   onSave: (data: TenantWrite) => Promise<void>;
   onCancel: () => void;
 }

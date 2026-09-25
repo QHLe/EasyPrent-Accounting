@@ -1,7 +1,7 @@
 import React, { useRef, useState } from 'react';
-import { useLinkedDocuments, OwnerType } from './useLinkedDocuments';
+import { useLinkedDocuments, type DocumentWrite, type OwnerType } from './useLinkedDocuments';
 import { useGlobalMessages } from '../../app/AppShell';
-import { useDeleteActions } from '../../hooks/useDeleteActions';
+import { useDeleteActions } from '../settings';
 
 interface Props {
   ownerType: OwnerType;
@@ -25,17 +25,21 @@ export function LinkedDocumentsPanel({ ownerType, ownerId }: Props) {
     try {
       const docsToWrite = await Promise.all(
         Array.from(files).map(async (file) => {
-          return new Promise<any>((resolve, reject) => {
+          return new Promise<DocumentWrite>((resolve, reject) => {
             const reader = new FileReader();
             reader.onload = () => {
-              const base64 = (reader.result as string).split(',')[1];
+              const dataUrl = reader.result;
+              if (typeof dataUrl !== 'string' || !dataUrl.includes(',')) {
+                reject(new Error('Datei konnte nicht gelesen werden.'));
+                return;
+              }
               resolve({
                 filename: file.name,
                 content_type: file.type,
-                content_base64: base64
+                content_base64: dataUrl.slice(dataUrl.indexOf(',') + 1)
               });
             };
-            reader.onerror = reject;
+            reader.onerror = () => reject(new Error('Datei konnte nicht gelesen werden.'));
             reader.readAsDataURL(file);
           });
         })
@@ -43,8 +47,8 @@ export function LinkedDocumentsPanel({ ownerType, ownerId }: Props) {
       
       await addDocuments(docsToWrite);
       showMessage({ type: 'success', text: `${files.length} Dokument(e) hochgeladen.` });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Upload fehlgeschlagen: ${err.message}` });
+    } catch (err) {
+      showMessage({ type: 'error', text: `Upload fehlgeschlagen: ${(err instanceof Error ? err.message : String(err))}` });
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
@@ -62,8 +66,8 @@ export function LinkedDocumentsPanel({ ownerType, ownerId }: Props) {
       }]);
       showMessage({ type: 'success', text: `Paperless Dokument ID ${manualId} verknüpft.` });
       setManualId('');
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler beim Verknüpfen: ${err.message}` });
+    } catch (err) {
+      showMessage({ type: 'error', text: `Fehler beim Verknüpfen: ${(err instanceof Error ? err.message : String(err))}` });
     } finally {
       setIsUploading(false);
     }
@@ -74,8 +78,8 @@ export function LinkedDocumentsPanel({ ownerType, ownerId }: Props) {
     try {
       await deleteDocument(docId);
       showMessage({ type: 'success', text: 'Dokument entfernt.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler beim Löschen: ${err.message}` });
+    } catch (err) {
+      showMessage({ type: 'error', text: `Fehler beim Löschen: ${(err instanceof Error ? err.message : String(err))}` });
     }
   };
 
@@ -91,16 +95,24 @@ export function LinkedDocumentsPanel({ ownerType, ownerId }: Props) {
           {documents.map(doc => (
             <li key={doc.id} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem 0', borderBottom: '1px solid #eee' }}>
               <div>
-                <a 
-                  href={doc.paperless_reference_url || downloadDocumentUrl(doc.id)} 
-                  target="_blank" 
-                  rel="noopener noreferrer"
-                  style={{ fontWeight: 'bold' }}
-                >
-                  {doc.filename || `Paperless ID ${doc.paperless_document_id}`}
-                </a>
+                {doc.paperless_document_id || doc.upload_status === 'local' ? (
+                  <a
+                    href={downloadDocumentUrl(doc.id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    style={{ fontWeight: 'bold' }}
+                  >
+                    {doc.filename || `Paperless ID ${doc.paperless_document_id}`}
+                  </a>
+                ) : (
+                  <strong>{doc.filename || 'Dokument'}</strong>
+                )}
                 <span style={{ fontSize: '0.85em', color: '#666', marginLeft: '0.5rem' }}>
-                  ({doc.upload_status})
+                  ({doc.upload_status === 'paperless_queued'
+                    ? 'Wird in Paperless verarbeitet'
+                    : doc.upload_status === 'paperless_error'
+                      ? 'Fehler: ' + (doc.upload_error || 'Verarbeitung fehlgeschlagen')
+                      : doc.upload_status})
                 </span>
               </div>
               {showDeleteActions && <button onClick={() => handleDelete(doc.id)} className="button button-small button-outline">

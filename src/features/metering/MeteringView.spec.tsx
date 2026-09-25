@@ -104,6 +104,12 @@ describe('MeteringView', () => {
     await renderView();
     act(() => buttonWithText(container, 'Hauptzähler').click());
     expect(Array.from(container.querySelectorAll('button')).filter(button => button.textContent === 'Löschen')).toHaveLength(0);
+    expect(Array.from(container.querySelectorAll('button')).filter(button => button.textContent === 'Archivieren')).toHaveLength(0);
+    act(() => container.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click());
+    expect(Array.from(container.querySelectorAll('button')).filter(button => button.textContent === 'Wiederherstellen')).toHaveLength(1);
+    const archivedRow = Array.from(container.querySelectorAll('tr')).find(row => row.textContent?.includes('Alter Zähler'));
+    expect(archivedRow).toBeDefined();
+    expect(Array.from(archivedRow?.querySelectorAll('button') ?? []).some(button => button.textContent === 'Bearbeiten')).toBe(false);
 
     act(() => root.unmount());
     root = createRoot(container);
@@ -111,5 +117,6 @@ describe('MeteringView', () => {
     await renderView();
     act(() => buttonWithText(container, 'Hauptzähler').click());
     expect(Array.from(container.querySelectorAll('button')).filter(button => button.textContent === 'Löschen')).toHaveLength(1);
+    expect(Array.from(container.querySelectorAll('button')).filter(button => button.textContent === 'Archivieren')).toHaveLength(1);
   });
 });

@@ -12,6 +12,31 @@ class AssetRegistryHttpTests(unittest.TestCase):
         self.database = self.enterContext(temporary_database(seeded=True))
         self.client = asgi_test_client(self.database)
 
+    def test_fresh_database_can_create_organization_then_property(self) -> None:
+        database = self.enterContext(temporary_database())
+        client = asgi_test_client(database)
+        self.assertEqual(client.get("/api/v1/assets").json()["organizations"], [])
+
+        organization = client.post("/api/v1/organizations", json={
+            "name": "Nordverwaltung", "organization_type": "property_management",
+        })
+        self.assertEqual(organization.status_code, 201, organization.text)
+        self.assertEqual(organization.json()["name"], "Nordverwaltung")
+        listed = client.get("/api/v1/assets")
+        self.assertEqual(listed.status_code, 200, listed.text)
+        self.assertEqual(listed.json()["organizations"], [{
+            "id": organization.json()["id"],
+            "name": "Nordverwaltung",
+            "organization_type": "property_management",
+        }])
+        property_response = client.post("/api/v1/properties", json={
+            "organization_id": organization.json()["id"],
+            "name": "Nordhof", "street": "Nordweg 1",
+            "city": "Berlin", "postal_code": "10115",
+        })
+        self.assertEqual(property_response.status_code, 201, property_response.text)
+        self.assertEqual(property_response.json()["organization_id"], organization.json()["id"])
+
     def test_asset_hierarchy_create_update_list_and_lifecycle(self) -> None:
         property_payload = {
             "organization_id": 1, "name": "New estate",

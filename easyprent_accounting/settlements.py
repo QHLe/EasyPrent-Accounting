@@ -269,8 +269,8 @@ def calculate_settlement_snapshot(snapshot: SettlementSnapshot) -> dict:
             "billing_period_start": max(lease.start_date, snapshot.period_start).isoformat(),
             "billing_period_end": min(lease.end_date or snapshot.period_end, snapshot.period_end).isoformat(),
             "allocated_costs": "0.00",
-            "advances_paid": "0.00",
-            "balance": "0.00",
+            "advances_paid": None,
+            "balance": None,
             "line_items": [],
         }
         for lease in active_leases
@@ -317,24 +317,29 @@ def calculate_settlement_snapshot(snapshot: SettlementSnapshot) -> dict:
 
     total_costs = Decimal("0")
     total_advances = Decimal("0")
+    all_advances_known = bool(active_leases)
     for lease in active_leases:
         row = results[lease.id]
         costs = sum((Decimal(item["share"]) for item in row["line_items"]), start=Decimal("0"))
+        lease_payments = tuple(
+            payment for payment in snapshot.payments
+            if payment.lease_id == lease.id
+            and snapshot.period_start <= payment.booking_date <= snapshot.period_end
+            and lease.start_date <= payment.booking_date
+            and (lease.end_date is None or payment.booking_date <= lease.end_date)
+        )
         payments = sum(
-            (
-                payment.amount for payment in snapshot.payments
-                if payment.lease_id == lease.id
-                and snapshot.period_start <= payment.booking_date <= snapshot.period_end
-                and lease.start_date <= payment.booking_date
-                and (lease.end_date is None or payment.booking_date <= lease.end_date)
-            ),
+            (payment.amount for payment in lease_payments),
             start=Decimal("0"),
         )
         advances = quantize_money(-payments)
-        balance = quantize_money(costs - advances)
         row["allocated_costs"] = f"{costs:.2f}"
-        row["advances_paid"] = f"{advances:.2f}"
-        row["balance"] = f"{balance:.2f}"
+        if lease_payments:
+            balance = quantize_money(costs - advances)
+            row["advances_paid"] = f"{advances:.2f}"
+            row["balance"] = f"{balance:.2f}"
+        else:
+            all_advances_known = False
         total_costs += costs
         total_advances += advances
     total_costs = quantize_money(total_costs)
@@ -345,8 +350,8 @@ def calculate_settlement_snapshot(snapshot: SettlementSnapshot) -> dict:
         "results": [results[lease_id] for lease_id in sorted(results)],
         "totals": {
             "costs": f"{total_costs:.2f}",
-            "advances": f"{total_advances:.2f}",
-            "balance": f"{quantize_money(total_costs - total_advances):.2f}",
+            "advances": f"{total_advances:.2f}" if all_advances_known else None,
+            "balance": f"{quantize_money(total_costs - total_advances):.2f}" if all_advances_known else None,
         },
         "property_id": snapshot.property_id,
         "unit_id": snapshot.unit_id,

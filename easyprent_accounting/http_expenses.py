@@ -143,8 +143,14 @@ def list_expenses(connection: ReadConnection) -> ExpenseListResponse:
 def expense_development(
     year: Annotated[int, Query(ge=1900, le=9998)],
     connection: ReadConnection,
+    object_type: ObjectType | None = None,
+    object_id: Annotated[int | None, Query(gt=0)] = None,
 ) -> ExpenseDevelopmentResponse:
-    return ExpenseDevelopmentResponse.model_validate(Expenses(connection).development_for_year(year))
+    if (object_type is None) != (object_id is None):
+        raise ValueError("object_type and object_id must be provided together")
+    return ExpenseDevelopmentResponse.model_validate(
+        Expenses(connection).development_for_year(year, object_type, object_id)
+    )
 
 
 @router.post("", status_code=201, response_model=ExpenseResponse)

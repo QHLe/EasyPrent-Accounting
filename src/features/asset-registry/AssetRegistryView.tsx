@@ -1,39 +1,78 @@
 import React, { useState } from 'react';
 import { useAssetRegistry } from './useAssetRegistry';
-import { AssetForm, AssetType } from './AssetForm';
+import { AssetForm, type AssetRecord, type AssetSaveInput, type AssetType } from './AssetForm';
+import type { components } from '../../api/schema';
 import { useGlobalMessages } from '../../app/AppShell';
 import { useSettings } from '../settings';
 import { InlineListItem } from '../../components/InlineListItem';
 
+type AssetList = components['schemas']['AssetListResponse'];
+type Property = AssetList['properties'][number];
+type Building = AssetList['buildings'][number];
+type Unit = AssetList['units'][number];
+type Room = AssetList['rooms'][number];
+
 export function AssetRegistryView() {
-  const { assets, isLoading, error, createProperty, createBuilding, createUnit, createRoom, updateProperty, updateBuilding, updateUnit, updateRoom, archiveProperty, archiveBuilding, archiveUnit, archiveRoom, deleteProperty, deleteBuilding, deleteUnit, deleteRoom, restoreAsset } = useAssetRegistry();
+  const { assets, isLoading, error, createOrganization, createProperty, createBuilding, createUnit, createRoom, updateProperty, updateBuilding, updateUnit, updateRoom, archiveProperty, archiveBuilding, archiveUnit, archiveRoom, deleteProperty, deleteBuilding, deleteUnit, deleteRoom, restoreAsset } = useAssetRegistry();
   const { appSettings } = useSettings();
   const { showMessage } = useGlobalMessages();
 
   const showDelete = appSettings?.show_delete_actions ?? false;
 
   const [creatingType, setCreatingType] = useState<AssetType | null>(null);
-  const [editingItem, setEditingItem] = useState<{ type: AssetType; data: any } | null>(null);
+  const [editingItem, setEditingItem] = useState<{ type: AssetType; data: AssetRecord } | null>(null);
   const [filterText, setFilterText] = useState('');
+  const [creatingOrganization, setCreatingOrganization] = useState(false);
+  const [organizationName, setOrganizationName] = useState('');
+  const [organizationType, setOrganizationType] = useState<'private' | 'property_management'>('private');
+  const [savingOrganization, setSavingOrganization] = useState(false);
+  const [preferredOrganizationId, setPreferredOrganizationId] = useState<number | null>(null);
 
   if (isLoading) return <div>Lade Objekte...</div>;
   if (error) return <div className="message error">Fehler beim Laden: {error.message}</div>;
 
-  const handleSave = async (type: AssetType, data: any) => {
+  const handleCreateOrganization = async (event: React.FormEvent) => {
+    event.preventDefault();
+    setSavingOrganization(true);
+    try {
+      const organization = await createOrganization({ name: organizationName.trim(), organization_type: organizationType });
+      setPreferredOrganizationId(organization.id);
+      setOrganizationName('');
+      setCreatingOrganization(false);
+      setCreatingType('property');
+      setEditingItem(null);
+      showMessage({ type: 'success', text: 'Organisation erstellt.' });
+    } catch (cause) {
+      showMessage({ type: 'error', text: cause instanceof Error ? cause.message : String(cause) });
+    } finally {
+      setSavingOrganization(false);
+    }
+  };
+
+  const handleSave = async (change: AssetSaveInput) => {
     try {
       if (editingItem) {
-        const updateFns = { property: updateProperty, building: updateBuilding, unit: updateUnit, room: updateRoom };
-        await updateFns[type](editingItem.data.id, data);
+        const id = editingItem.data.id;
+        switch (change.type) {
+          case 'property': await updateProperty(id, change.data); break;
+          case 'building': await updateBuilding(id, change.data); break;
+          case 'unit': await updateUnit(id, change.data); break;
+          case 'room': await updateRoom(id, change.data); break;
+        }
         showMessage({ type: 'success', text: 'Änderungen gespeichert.' });
         setEditingItem(null);
       } else {
-        const createFns = { property: createProperty, building: createBuilding, unit: createUnit, room: createRoom };
-        await createFns[type](data);
+        switch (change.type) {
+          case 'property': await createProperty(change.data); break;
+          case 'building': await createBuilding(change.data); break;
+          case 'unit': await createUnit(change.data); break;
+          case 'room': await createRoom(change.data); break;
+        }
         showMessage({ type: 'success', text: 'Objekt erstellt.' });
         setCreatingType(null);
       }
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${cause instanceof Error ? cause.message : String(cause)}` });
     }
   };
 
@@ -42,8 +81,8 @@ export function AssetRegistryView() {
       const archiveFns = { property: archiveProperty, building: archiveBuilding, unit: archiveUnit, room: archiveRoom };
       await archiveFns[type](id);
       showMessage({ type: 'success', text: 'Objekt archiviert.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${cause instanceof Error ? cause.message : String(cause)}` });
     }
   };
 
@@ -53,8 +92,8 @@ export function AssetRegistryView() {
       const deleteFns = { property: deleteProperty, building: deleteBuilding, unit: deleteUnit, room: deleteRoom };
       await deleteFns[type](id);
       showMessage({ type: 'success', text: 'Objekt gelöscht.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${cause instanceof Error ? cause.message : String(cause)}` });
     }
   };
 
@@ -62,12 +101,13 @@ export function AssetRegistryView() {
     try {
       await restoreAsset(type, id);
       showMessage({ type: 'success', text: 'Objekt wiederhergestellt.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${cause instanceof Error ? cause.message : String(cause)}` });
     }
   };
 
-  const renderActions = (type: AssetType, item: any) => {
+  const renderActions = (type: AssetType, item: AssetRecord) => {
+    if (!showDelete && !item.is_archived) return null;
     return (
       <div style={{ display: 'flex', gap: '0.5rem' }}>
         
@@ -91,7 +131,7 @@ export function AssetRegistryView() {
     );
   };
 
-  const renderItemRow = (type: AssetType, item: any, title: string, details: string, paddingLeft: number = 0) => {
+  const renderItemRow = (type: AssetType, item: AssetRecord, title: string, details: string, paddingLeft: number = 0) => {
     const isEditing = editingItem?.type === type && editingItem?.data.id === item.id;
     return (
       <InlineListItem
@@ -100,7 +140,11 @@ export function AssetRegistryView() {
         isEditing={isEditing}
         isArchived={item.is_archived}
         paddingLeft={paddingLeft}
-        onEdit={() => setEditingItem({ type, data: item })}
+        onEdit={() => {
+          setCreatingType(null);
+          setCreatingOrganization(false);
+          setEditingItem({ type, data: item });
+        }}
         
         
         renderDisplay={() => (
@@ -141,11 +185,11 @@ export function AssetRegistryView() {
   const filteredUnits = assets?.units.filter(u => matches(u.label)) || [];
   const filteredRooms = assets?.rooms.filter(r => matches(r.label)) || [];
 
-  const shouldShowProperty = (p: any) => filteredProperties.includes(p) || assets?.buildings.filter(b => b.property_id === p.id).some(shouldShowBuilding);
-  const shouldShowBuilding = (b: any) => filteredBuildings.includes(b) || assets?.units.filter(u => u.building_id === b.id).some(shouldShowUnit) || (b.property_id && filteredProperties.find(prop => prop.id === b.property_id));
-  const shouldShowUnit = (u: any) => filteredUnits.includes(u) || assets?.rooms.filter(r => r.unit_id === u.id).some(shouldShowRoom) || (u.building_id && filteredBuildings.find(b => b.id === u.building_id));
-  const shouldShowRoom = (r: any) => filteredRooms.includes(r) || (r.unit_id && filteredUnits.find(u => u.id === r.unit_id));
-  const getUnitDetails = (u: any) => {
+  const shouldShowProperty = (p: Property) => filteredProperties.includes(p) || assets?.buildings.filter(b => b.property_id === p.id).some(shouldShowBuilding);
+  const shouldShowBuilding = (b: Building) => filteredBuildings.includes(b) || assets?.units.filter(u => u.building_id === b.id).some(shouldShowUnit) || (b.property_id && filteredProperties.find(prop => prop.id === b.property_id));
+  const shouldShowUnit = (u: Unit) => filteredUnits.includes(u) || assets?.rooms.filter(r => r.unit_id === u.id).some(shouldShowRoom) || (u.building_id && filteredBuildings.find(b => b.id === u.building_id));
+  const shouldShowRoom = (r: Room) => filteredRooms.includes(r) || (r.unit_id && filteredUnits.find(u => u.id === r.unit_id));
+  const getUnitDetails = (u: Unit) => {
     const building = assets?.buildings.find(b => b.id === u.building_id);
     const property = building?.property_id ? assets?.properties.find(p => p.id === building.property_id) : null;
     const actualRooms = assets?.rooms.filter(r => r.unit_id === u.id).length || 0;
@@ -163,7 +207,7 @@ export function AssetRegistryView() {
   };
 
 
-  const getRoomDetails = (r: any) => {
+  const getRoomDetails = (r: Room) => {
     const unit = assets?.units.find(u => u.id === r.unit_id);
     let parts = [];
     if (unit) parts.push(`Wohnung: ${unit.label}`);
@@ -182,11 +226,16 @@ export function AssetRegistryView() {
             onChange={e => setFilterText(e.target.value)} 
             className="input"
           />
+          <button className="button button-outline" type="button" onClick={() => { setCreatingOrganization(true); setCreatingType(null); setEditingItem(null); }}>Organisation anlegen</button>
           <div style={{ display: 'flex', gap: '0.5rem' }}>
           <select 
             className="input" 
             value={creatingType || ''} 
-            onChange={e => setCreatingType(e.target.value as AssetType)}
+            onChange={e => {
+              setEditingItem(null);
+              setCreatingOrganization(false);
+              setCreatingType((e.target.value || null) as AssetType | null);
+            }}
           >
             <option value="">-- Objekt erzeugen --</option>
             <option value="property">Anlage erzeugen</option>
@@ -197,6 +246,20 @@ export function AssetRegistryView() {
           </div>
         </div>
       </div>
+
+      {assets?.organizations.length === 0 && <p role="status" className="hint">Für die erste Anlage bitte eine Organisation anlegen.</p>}
+      {creatingOrganization && <form className="panel inline-edit" onSubmit={event => void handleCreateOrganization(event)}>
+        <h3>Organisation anlegen</h3>
+        <div className="form-grid">
+          <label>Name<input required value={organizationName} onChange={event => setOrganizationName(event.target.value)} /></label>
+          <label>Art<select value={organizationType} onChange={event => setOrganizationType(event.target.value as 'private' | 'property_management')}>
+            <option value="private">Private Vermietung</option>
+            <option value="property_management">Hausverwaltung</option>
+          </select></label>
+        </div>
+        <div className="actions"><button className="button" type="submit" disabled={savingOrganization}>Speichern</button>{' '}
+          <button className="button button-outline" type="button" onClick={() => setCreatingOrganization(false)}>Abbrechen</button></div>
+      </form>}
 
       {creatingType && (
         <div style={{ marginBottom: '2rem', padding: '1rem', border: '1px solid #ccc', borderRadius: '4px' }}>
@@ -210,8 +273,10 @@ export function AssetRegistryView() {
             </select>
           </div>
           <AssetForm 
+            key={creatingType}
             type={creatingType}
             organizations={assets?.organizations}
+            preferredOrganizationId={preferredOrganizationId}
             onSave={handleSave} 
             onCancel={() => setCreatingType(null)} 
             properties={assets?.properties}

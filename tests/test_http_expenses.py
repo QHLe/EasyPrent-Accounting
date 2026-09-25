@@ -47,6 +47,28 @@ class ExpenseHttpTests(unittest.TestCase):
         self.assertEqual(listed.status_code, 200, listed.text)
         self.assertEqual(len(listed.json()["expenses"]), original_count + len(cases))
 
+    def test_one_day_total_period_round_trips_without_booking_date(self) -> None:
+        payload = self._expense(
+            charge_type="total", booking_date=None,
+            period_start="2025-02-01", period_end="2025-02-01",
+        )
+        created = self.client.post("/api/v1/expenses", json=payload)
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertIsNone(created.json()["booking_date"])
+        self.assertEqual(created.json()["total_amount"], "12.50")
+
+        expense_id = created.json()["id"]
+        listed = self.client.get("/api/v1/expenses").json()["expenses"]
+        selected = next(row for row in listed if row["id"] == expense_id)
+        self.assertIsNone(selected["booking_date"])
+        self.assertEqual((selected["period_start"], selected["period_end"]),
+                         ("2025-02-01", "2025-02-01"))
+
+        updated = self.client.put(f"/api/v1/expenses/{expense_id}", json={**payload, "amount": "14.00"})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertIsNone(updated.json()["booking_date"])
+        self.assertEqual(updated.json()["total_amount"], "14.00")
+
     def test_metered_consumption_update_and_lifecycle(self) -> None:
         meter = self.client.post("/api/v1/meters", json={
             "object_type": "property", "object_id": 1,

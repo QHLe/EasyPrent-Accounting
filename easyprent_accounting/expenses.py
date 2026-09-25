@@ -256,11 +256,12 @@ def _normalize_expense_dates(
             if start_date > end_date:
                 raise ValueError("period_start must be before or equal to period_end")
             normalized_booking_date = (
-                str(booking_date)
-                if booking_date not in (None, "")
+                None if payload.get("charge_type") == "total" and booking_date in (None, "")
+                else str(booking_date) if booking_date not in (None, "")
                 else start_text
             )
-            parse_date(normalized_booking_date)
+            if normalized_booking_date is not None:
+                parse_date(normalized_booking_date)
             return normalized_booking_date, start_text, end_text, False
 
         effective_booking_date = booking_date
@@ -492,7 +493,9 @@ class Expenses:
             self.connection, expense, period_start, period_end
         )
 
-    def development_for_year(self, year: int) -> dict:
+    def development_for_year(
+        self, year: int, object_type: str | None = None, object_id: int | None = None
+    ) -> dict:
         """Price the monthly cost trend at the accounting seam.
 
         Missing meter readings make the affected category and total unknown;
@@ -509,9 +512,10 @@ class Expenses:
             FROM expense_items
             WHERE is_archived = 0
               AND period_start <= ? AND period_end >= ?
+              AND (? IS NULL OR (object_type = ? AND object_id = ?))
             ORDER BY id
             """,
-            (year_end, year_start),
+            (year_end, year_start, object_type, object_type, object_id),
         ).fetchall()
         expenses = [dict(row) for row in rows]
         names = sorted({

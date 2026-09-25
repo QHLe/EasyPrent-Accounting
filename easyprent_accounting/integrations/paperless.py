@@ -7,6 +7,7 @@ import urllib.error
 import urllib.request
 import uuid
 from socket import timeout as socket_timeout
+from urllib.parse import quote
 from typing import Any, Callable, Protocol
 
 
@@ -20,6 +21,8 @@ class PaperlessAdapter(Protocol):
     def download_document(
         self, base_url: str, token: str, paperless_document_id: str, fallback_filename: str
     ) -> dict: ...
+
+    def resolve_task(self, base_url: str, token: str, task_id: str) -> dict: ...
 
 
 def _paperless_is_configured(base_url: str, token: str) -> bool:
@@ -155,6 +158,8 @@ def _upload_document_to_paperless(
                 except ValueError:
                     parsed_payload = raw_body
         document_id, task_id = _extract_paperless_identifiers(parsed_payload)
+        if document_id is None and task_id is None:
+            raise ValueError("Paperless upload response has no document or task ID")
         return {
             "upload_status": "paperless_uploaded" if document_id else "paperless_queued",
             "paperless_document_id": document_id,
@@ -170,6 +175,67 @@ def _upload_document_to_paperless(
             "paperless_reference_url": None,
             "upload_error": str(error),
         }
+
+
+def _resolve_paperless_task(
+    base_url: str, token: str, task_id: str, opener: Callable[..., Any]
+) -> dict:
+    if not _paperless_is_configured(base_url, token):
+        raise ValueError("paperless settings are not configured")
+    if not task_id:
+        raise ValueError("paperless task ID is required")
+
+    request = urllib.request.Request(
+        base_url.rstrip("/") + "/api/tasks/?task_id=" + quote(task_id, safe=""),
+        headers={"Accept": "application/json", "Authorization": f"Token {token}"},
+        method="GET",
+    )
+    try:
+        with opener(request, timeout=5) as response:
+            payload = json.loads(response.read())
+    except urllib.error.HTTPError as error:
+        raise ValueError(f"paperless task lookup failed with HTTP {error.code}") from error
+    except (urllib.error.URLError, TimeoutError, socket_timeout, json.JSONDecodeError) as error:
+        raise ValueError(f"paperless task lookup failed: {error}") from error
+
+    tasks = payload.get("results", []) if isinstance(payload, dict) else payload
+    if not isinstance(tasks, list):
+        raise ValueError("paperless task lookup returned an invalid response")
+    task = next(
+        (
+            candidate for candidate in tasks
+            if isinstance(candidate, dict) and candidate.get("task_id") == task_id
+        ),
+        None,
+    )
+    if task is None:
+        return {"upload_status": "paperless_queued"}
+
+    status = str(task.get("status") or "").upper()
+    if status == "SUCCESS":
+        document_id = task.get("related_document")
+        result_data = task.get("result_data")
+        if not document_id and isinstance(result_data, dict):
+            document_id = result_data.get("document_id")
+        normalized_id = str(document_id or "").strip()
+        if normalized_id.isdigit():
+            return {
+                "upload_status": "paperless_uploaded",
+                "paperless_document_id": normalized_id,
+                "paperless_reference_url": paperless_document_url(base_url, normalized_id),
+                "upload_error": None,
+            }
+        return {
+            "upload_status": "paperless_error",
+            "upload_error": "Paperless-Auftrag abgeschlossen, aber Dokument-ID fehlt.",
+        }
+    if status in {"FAILURE", "REVOKED"}:
+        detail = str(task.get("result") or "").strip()[:300]
+        return {
+            "upload_status": "paperless_error",
+            "upload_error": detail or "Paperless-Auftrag fehlgeschlagen.",
+        }
+    return {"upload_status": "paperless_queued"}
 
 
 def _download_document_from_paperless(
@@ -234,3 +300,6 @@ class UrllibPaperlessAdapter:
         return _download_document_from_paperless(
             base_url, token, paperless_document_id, fallback_filename, self._opener
         )
+
+    def resolve_task(self, base_url: str, token: str, task_id: str) -> dict:
+        return _resolve_paperless_task(base_url, token, task_id, self._opener)

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterator
+from collections.abc import Callable, Iterator
+from pathlib import Path
 import sqlite3
-from typing import Annotated
+from typing import Annotated, TypeVar
 
 from fastapi import Depends, Request
 
@@ -38,6 +39,28 @@ def get_write_connection(
     except BaseException:
         connection.rollback()
         raise
+
+
+_Result = TypeVar("_Result")
+
+
+def run_short_write_transaction(
+    db_path: str | Path, operation: Callable[[sqlite3.Connection], _Result]
+) -> _Result:
+    """Run a write after slow external I/O, with no transaction during the I/O."""
+
+    connection = get_connection(db_path, check_same_thread=False)
+    try:
+        connection.execute("BEGIN")
+        try:
+            result = operation(connection)
+            connection.commit()
+            return result
+        except BaseException:
+            connection.rollback()
+            raise
+    finally:
+        connection.close()
 
 
 ReadConnection = Annotated[

@@ -8,7 +8,7 @@ type Meter = components['schemas']['MeterResponse'];
 type TargetType = ExpenseWrite['object_type'];
 
 const chargeTypes: ReadonlyArray<[ExpenseWrite['charge_type'], string]> = [
-  ['one_time', 'Einmalig'], ['monthly', 'Monatlich'], ['quarterly', 'Vierteljährlich'],
+  ['one_time', 'Einmalig'], ['total', 'Gesamtkosten für Zeitraum'], ['monthly', 'Monatlich'], ['quarterly', 'Vierteljährlich'],
   ['yearly', 'Jährlich'], ['consumption', 'Verbrauch'],
 ];
 
@@ -21,12 +21,13 @@ function targetOptions(assets: Assets) {
   ];
 }
 
-export function ExpenseForm({ initial, assets, meters, onSave, onCancel }: Readonly<{
+export function ExpenseForm({ initial, assets, meters, onSave, onCancel, onArchive }: Readonly<{
   initial?: Expense;
   assets: Assets;
   meters: Meter[];
   onSave: (value: ExpenseWrite) => Promise<void>;
   onCancel: () => void;
+  onArchive?: () => Promise<void>;
 }>) {
   const [target, setTarget] = useState(initial ? `${initial.object_type}:${initial.object_id}` : '');
   const [category, setCategory] = useState(initial?.expense_category ?? '');
@@ -34,7 +35,7 @@ export function ExpenseForm({ initial, assets, meters, onSave, onCancel }: Reado
   const [beneficiary, setBeneficiary] = useState(initial?.beneficiary_name ?? '');
   const [amount, setAmount] = useState(initial?.amount ?? '');
   const [allocation, setAllocation] = useState(initial?.allocation_method ?? 'area');
-  const [chargeType, setChargeType] = useState<ExpenseWrite['charge_type']>(initial?.charge_type ?? 'one_time');
+  const [chargeType, setChargeType] = useState<ExpenseWrite['charge_type']>(initial?.charge_type === 'one_time' && initial.period_end && initial.booking_date == null ? 'total' : initial?.charge_type ?? 'one_time');
   const [bookingDate, setBookingDate] = useState(initial?.booking_date ?? '');
   const [periodStart, setPeriodStart] = useState(initial?.period_start ?? '');
   const [periodEnd, setPeriodEnd] = useState(initial?.is_open_ended ? '' : initial?.period_end ?? '');
@@ -87,7 +88,7 @@ export function ExpenseForm({ initial, assets, meters, onSave, onCancel }: Reado
       </select></label>
       {chargeType === 'one_time' && <label>Buchungsdatum<input required type="date" value={bookingDate} onChange={event => setBookingDate(event.target.value)} /></label>}
       <label>Von<input required={chargeType !== 'one_time'} type="date" value={periodStart} onChange={event => setPeriodStart(event.target.value)} /></label>
-      <label>Bis<input required={chargeType === 'consumption' && !meterId} type="date" value={periodEnd} onChange={event => setPeriodEnd(event.target.value)} /></label>
+      <label>Bis<input required={chargeType === 'total' || chargeType === 'consumption' && !meterId} type="date" min={periodStart || undefined} value={periodEnd} onChange={event => setPeriodEnd(event.target.value)} /></label>
       {chargeType === 'consumption' && <>
         <label>Zähler<select value={meterId} onChange={event => { setMeterId(event.target.value); setConsumptionUnit(meters.find(item => String(item.id) === event.target.value)?.unit ?? ''); }}>
           <option value="">Manueller Verbrauch</option>{eligibleMeters.map(item => <option key={item.id} value={item.id}>{item.label} ({item.unit})</option>)}
@@ -98,6 +99,6 @@ export function ExpenseForm({ initial, assets, meters, onSave, onCancel }: Reado
       </>}
     </div>
     {error && <p className="message error" role="alert">{error}</p>}
-    <div className="actions"><button className="button" type="submit" disabled={saving}>{saving ? 'Speichern…' : 'Speichern'}</button> <button className="button button-outline" type="button" onClick={onCancel}>Abbrechen</button></div>
+    <div className="actions"><button className="button" type="submit" disabled={saving}>{saving ? 'Speichern…' : 'Speichern'}</button> {initial && !initial.is_archived && onArchive && <button className="button button-outline" type="button" disabled={saving} onClick={() => void onArchive()}>Archivieren</button>} <button className="button button-outline" type="button" onClick={onCancel}>Abbrechen</button></div>
   </form>;
 }

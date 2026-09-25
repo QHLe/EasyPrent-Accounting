@@ -57,15 +57,15 @@ class SettlementLeaseResponse(HttpModel):
     billing_period_start: date
     billing_period_end: date
     allocated_costs: Decimal
-    advances_paid: Decimal
-    balance: Decimal
+    advances_paid: Decimal | None
+    balance: Decimal | None
     line_items: list[SettlementLineResponse]
 
 
 class SettlementTotalsResponse(HttpModel):
     costs: Decimal
-    advances: Decimal
-    balance: Decimal
+    advances: Decimal | None
+    balance: Decimal | None
 
 
 class SettlementResponse(HttpModel):

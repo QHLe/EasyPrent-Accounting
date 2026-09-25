@@ -162,11 +162,12 @@ class GnuCashPaymentImportTests(unittest.TestCase):
             tenant_result["balance"],
             f"{Decimal(tenant_result['allocated_costs']) - Decimal('75.00'):.2f}",
         )
-        self.assertEqual(settlement["totals"]["advances"], "75.00")
-        self.assertEqual(
-            settlement["totals"]["balance"],
-            f"{Decimal(settlement['totals']['costs']) - Decimal('75.00'):.2f}",
-        )
+        self.assertTrue(any(
+            row["advances_paid"] is None for row in settlement["results"]
+            if row["lease_id"] != 1
+        ))
+        self.assertIsNone(settlement["totals"]["advances"])
+        self.assertIsNone(settlement["totals"]["balance"])
 
     def test_ignores_payment_before_lease_start(self) -> None:
         lease = self.connection.execute("SELECT * FROM leases WHERE id = 1").fetchone()
@@ -246,7 +247,8 @@ class GnuCashPaymentImportTests(unittest.TestCase):
             self.property_id, "2025-01-01", "2025-12-31"
         )
         tenant_result = next(result for result in settlement["results"] if result["lease_id"] == 1)
-        self.assertEqual(tenant_result["advances_paid"], "0.00")
+        self.assertIsNone(tenant_result["advances_paid"])
+        self.assertIsNone(tenant_result["balance"])
 
     def test_settlement_run_loads_all_account_payments_and_excludes_outside_ones(self) -> None:
         settlement_run, _ = create_or_open_settlement_run(
@@ -288,7 +290,12 @@ class GnuCashPaymentImportTests(unittest.TestCase):
             self.connection, settlement_run["id"], "run-inside", True
         )
         self.assertEqual(len(considered["considered_payments"]), 1)
-        self.assertEqual(considered["settlement"]["totals"]["advances"], "75.00")
+        lease_result = next(
+            row for row in considered["settlement"]["results"] if row["lease_id"] == 1
+        )
+        self.assertEqual(lease_result["advances_paid"], "75.00")
+        self.assertIsNone(considered["settlement"]["totals"]["advances"])
+        self.assertIsNone(considered["settlement"]["totals"]["balance"])
 
     def test_positive_reversal_reduces_paid_advances_and_increases_balance(self) -> None:
         reader = FakeGnuCashReader(

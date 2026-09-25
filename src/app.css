@@ -71,6 +71,16 @@ a {
   font-size: 1.05rem;
 }
 
+.server-status {
+  display: inline-block;
+  margin: 0.7rem 0 0;
+  padding: 0.25rem 0.6rem;
+  border-radius: 999px;
+  background: rgba(15, 118, 110, 0.12);
+  color: var(--ink);
+  font-size: 0.9rem;
+}
+
 .badge-row {
   display: flex;
   flex-wrap: wrap;
@@ -92,7 +102,18 @@ a {
   margin: 0 auto 3rem;
   padding: 0 1.5rem;
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 1.25rem;
+}
+
+.main-grid > * {
+  min-width: 0;
+}
+
+.shell-content,
+.shell-content > * {
+  min-width: 0;
+  max-width: 100%;
 }
 
 .cards {
@@ -130,12 +151,13 @@ a {
 
 .content-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(320px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
   gap: 1.25rem;
 }
 
 .panel {
   padding: 1.2rem;
+  min-width: 0;
 }
 
 .panel h2 {
@@ -208,6 +230,7 @@ a {
 
 .panel-wide {
   grid-column: 1 / -1;
+  overflow-x: auto;
 }
 
 .hint,
@@ -267,14 +290,14 @@ a {
 
 .form-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 1fr));
   gap: 0.9rem;
   margin-top: 1rem;
 }
 
 .chart-controls {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 220px));
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 180px), 220px));
   gap: 0.9rem;
 }
 
@@ -529,6 +552,7 @@ td {
   border-radius: 18px;
   padding: 0.9rem;
   background: rgba(255, 255, 255, 0.66);
+  min-width: 0;
 }
 
 .expense-development-table {
@@ -590,5 +614,20 @@ ul {
 
   .settlement-run-summary {
     grid-template-columns: 1fr;
+  }
+
+  .asset-registry-view > div:first-child,
+  .asset-registry-view > div:first-child > div,
+  .tenancy-view > div:first-child,
+  .tenancy-view > div:first-child > div {
+    flex-wrap: wrap;
+    gap: 0.75rem;
+    min-width: 0;
+  }
+
+  .asset-registry-view > div:first-child > div,
+  .tenancy-view > div:first-child > div,
+  .asset-registry-view > div:first-child > div > div {
+    width: 100%;
   }
 }

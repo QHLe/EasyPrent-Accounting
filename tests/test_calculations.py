@@ -72,7 +72,7 @@ class SettlementTests(unittest.TestCase):
                 _expense(3, "Reinigung", "240", "unit_count", start, end),
             ],
         )
-        self.assertEqual(result["totals"], {"costs": "1740.00", "advances": "0.00", "balance": "1740.00"})
+        self.assertEqual(result["totals"], {"costs": "1740.00", "advances": None, "balance": None})
         self.assertEqual([row["allocated_costs"] for row in result["results"]], ["1120.00", "620.00"])
         heating = result["results"][0]["line_items"][0]
         self.assertEqual((heating["period_amount"], heating["basis_value"], heating["basis_total"]),

@@ -12,7 +12,7 @@ vi.mock('../../api/client', () => ({
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
 
-describe('GnuCash connection settings', () => {
+describe('connection settings', () => {
   let container: HTMLDivElement;
   let root: Root;
   const get = apiClient.GET as unknown as Mock;
@@ -125,6 +125,33 @@ describe('GnuCash connection settings', () => {
         password: 'secret',
         sslmode: 'require',
       },
+    });
+  });
+
+  it('keeps a saved Paperless token when its masked value is left unchanged', async () => {
+    get.mockImplementation(async (path: string) => {
+      if (path === '/api/v1/settings/application') {
+        return { data: { show_delete_actions: true, sender_name: '', sender_street: '', sender_city: '', updated_at: null } };
+      }
+      if (path === '/api/v1/settings/paperless') {
+        return { data: { base_url: 'https://paperless.example.test', token_present: true, token_masked: '••••••••cdef', updated_at: null } };
+      }
+      if (path === '/api/v1/settings/gnucash') {
+        return { data: { configured: false, host: '', port: 5432, database: '', username: '', password_present: false, password_masked: null, sslmode: 'require', updated_at: null } };
+      }
+      return { data: null };
+    });
+    await renderView();
+
+    expect(container.querySelector<HTMLInputElement>('#plToken')?.value).toBe('••••••••cdef');
+    const form = container.querySelector('#plToken')?.closest('form');
+    await act(async () => {
+      form?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+      await Promise.resolve();
+    });
+
+    expect(put).toHaveBeenCalledWith('/api/v1/settings/paperless', {
+      body: { base_url: 'https://paperless.example.test', api_token: null },
     });
   });
 

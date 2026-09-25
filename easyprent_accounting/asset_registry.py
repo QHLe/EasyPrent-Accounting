@@ -148,6 +148,23 @@ class AssetRegistry:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self.connection = connection
 
+    def create_organization(self, payload: dict) -> dict:
+        name = str(payload.get("name") or "").strip()
+        organization_type = str(payload.get("organization_type") or "").strip()
+        if not name:
+            raise ValueError("organization name is required")
+        if organization_type not in {"private", "property_management"}:
+            raise ValueError("unsupported organization type")
+        cursor = self.connection.execute(
+            "INSERT INTO organizations (name, organization_type) VALUES (?, ?)",
+            (name, organization_type),
+        )
+        row = self.connection.execute(
+            "SELECT id, name, organization_type FROM organizations WHERE id = ?",
+            (cursor.lastrowid,),
+        ).fetchone()
+        return dict(row)
+
     def _require_organization(self, organization_id: int) -> None:
         if self.connection.execute(
             "SELECT id FROM organizations WHERE id = ?", (organization_id,)
@@ -287,7 +304,7 @@ class AssetRegistry:
             )
         organizations = _asset_rows(
             self.connection.execute(
-                "SELECT id, name FROM organizations ORDER BY name, id"
+                "SELECT id, name, organization_type FROM organizations ORDER BY name, id"
             ).fetchall()
         )
         return {

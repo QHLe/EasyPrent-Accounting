@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { apiClient } from '../api/client';
+import { apiClient } from '../../api/client';
 
 /** Hide destructive controls until the application setting has been loaded. */
 export function useDeleteActions(): boolean {

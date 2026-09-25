@@ -91,6 +91,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/organizations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create Organization */
+        post: operations["asset_registry_create_organization"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/assets": {
         parameters: {
             query?: never;
@@ -953,6 +970,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settlement-runs/{settlement_id}/leases/{lease_id}/document.pdf": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Download Run Pdf */
+        get: operations["settlements_download_run_pdf"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settlement-runs/{settlement_id}/leases/{lease_id}/document.ods": {
         parameters: {
             query?: never;
@@ -1804,6 +1838,18 @@ export interface components {
             id: number;
             /** Name */
             name: string;
+            /** Organization Type */
+            organization_type: string;
+        };
+        /** OrganizationWrite */
+        OrganizationWrite: {
+            /** Name */
+            name: string;
+            /**
+             * Organization Type
+             * @enum {string}
+             */
+            organization_type: "private" | "property_management";
         };
         /** PaperlessSettingsResponse */
         PaperlessSettingsResponse: {
@@ -2024,9 +2070,9 @@ export interface components {
             /** Allocated Costs */
             allocated_costs: string;
             /** Advances Paid */
-            advances_paid: string;
+            advances_paid: string | null;
             /** Balance */
-            balance: string;
+            balance: string | null;
             /** Line Items */
             line_items: components["schemas"]["SettlementLineResponse"][];
         };
@@ -2189,9 +2235,9 @@ export interface components {
             /** Costs */
             costs: string;
             /** Advances */
-            advances: string;
+            advances: string | null;
             /** Balance */
-            balance: string;
+            balance: string | null;
         };
         /** TenancyDeleteResponse */
         TenancyDeleteResponse: {
@@ -2377,6 +2423,8 @@ export interface operations {
         parameters: {
             query: {
                 year: number;
+                object_type?: ("property" | "building" | "unit" | "room") | null;
+                object_id?: number | null;
             };
             header?: never;
             path?: never;
@@ -2519,6 +2567,39 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseLifecycleResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    asset_registry_create_organization: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OrganizationWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OrganizationResponse"];
                 };
             };
             /** @description Unprocessable Content */
@@ -4505,6 +4586,38 @@ export interface operations {
                 };
                 content: {
                     "application/vnd.oasis.opendocument.spreadsheet": string;
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settlements_download_run_pdf: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                settlement_id: string;
+                lease_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
                 };
             };
             /** @description Unprocessable Content */

@@ -23,6 +23,8 @@ class SettlementDocumentModelTests(unittest.TestCase):
         self.assertEqual(document.billing_period_start, "2025-01-01")
         self.assertEqual(document.billing_period_end, "2025-12-31")
         self.assertEqual(document.allocated_costs, "254488.17")
+        self.assertIsNone(document.advances_paid)
+        self.assertIsNone(document.balance)
         self.assertEqual([item.label for item in document.line_items], [
             "Heizung", "Wasser", "Treppenhausreinigung",
         ])

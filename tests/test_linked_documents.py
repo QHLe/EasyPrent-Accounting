@@ -11,6 +11,9 @@ class FakePaperless:
     def __init__(self) -> None:
         self.uploads: list[tuple[str, str, str, str, bytes]] = []
         self.downloads: list[tuple[str, str, str, str]] = []
+        self.task_result: dict = {"upload_status": "paperless_queued"}
+        self.task_lookups: list[tuple[str, str, str]] = []
+        self.queued_upload = False
 
     def check_reachability(self, base_url: str, token: str) -> tuple[bool, str]:
         return True, "Paperless Server erreichbar."
@@ -24,6 +27,14 @@ class FakePaperless:
         content_blob: bytes,
     ) -> dict:
         self.uploads.append((base_url, token, filename, content_type, content_blob))
+        if self.queued_upload:
+            return {
+                "upload_status": "paperless_queued",
+                "paperless_document_id": None,
+                "paperless_task_id": "task-uuid",
+                "paperless_reference_url": None,
+                "upload_error": None,
+            }
         return {
             "upload_status": "paperless_uploaded",
             "paperless_document_id": "7002",
@@ -47,6 +58,10 @@ class FakePaperless:
             "content_type": "text/plain",
             "content_blob": b"Passdaten",
         }
+
+    def resolve_task(self, base_url: str, token: str, task_id: str) -> dict:
+        self.task_lookups.append((base_url, token, task_id))
+        return self.task_result
 
 
 class LinkedDocumentsTests(unittest.TestCase):
@@ -158,6 +173,41 @@ class LinkedDocumentsTests(unittest.TestCase):
         self.assertEqual(self.documents.list("lease", 1)["documents"], [])
         self.assertEqual(self.paperless.uploads, [])
         self.assertEqual(self.paperless.downloads, [])
+
+    def test_queued_upload_becomes_downloadable_after_task_finishes(self) -> None:
+        self.paperless.queued_upload = True
+        queued = self.documents.add(
+            "tenant", 1, {"documents": [{
+                "filename": "contract.pdf",
+                "content_type": "application/pdf",
+                "content_base64": base64.b64encode(b"PDF").decode("ascii"),
+            }]}
+        )["documents"][0]
+        self.assertEqual(queued["upload_status"], "paperless_queued")
+        self.assertIsNone(queued["paperless_document_id"])
+
+        self.assertEqual(
+            self.documents.list("tenant", 1)["documents"][0]["upload_status"],
+            "paperless_queued",
+        )
+        self.paperless.task_result = {
+            "upload_status": "paperless_uploaded",
+            "paperless_document_id": "7003",
+            "paperless_reference_url": "https://paperless.example.org/documents/7003/details/",
+            "upload_error": None,
+        }
+        resolved = self.documents.list("tenant", 1)["documents"][0]
+
+        self.assertEqual(resolved["paperless_document_id"], "7003")
+        self.assertEqual(resolved["upload_status"], "paperless_uploaded")
+        self.assertEqual(
+            self.documents.download("tenant", 1, queued["id"])["content_blob"], b"Passdaten"
+        )
+        self.assertEqual(self.paperless.downloads[-1][2], "7003")
+        self.assertEqual(
+            self.paperless.task_lookups,
+            [("https://paperless.example.org", "test-token", "task-uuid")] * 2,
+        )
 
 
 if __name__ == "__main__":

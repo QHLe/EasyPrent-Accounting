@@ -2,6 +2,8 @@ import { act } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { apiClient } from '../api/client';
+
 import {
   AppShell,
   type AppShellProps,
@@ -118,6 +120,49 @@ describe('AppShell', () => {
       );
     },
   );
+
+  it('resolves an old section hash through an alias while keeping the hash intact', () => {
+    window.history.replaceState(null, '', '#metering');
+    renderShell({
+      sections: [
+        sections[0],
+        { id: 'expenses', label: 'Kostenverwaltung', aliases: ['metering'], content: <h2>Kosteninhalt</h2> },
+      ],
+    });
+
+    expect(container.textContent).toContain('Kosteninhalt');
+    expect(window.location.hash).toBe('#metering');
+    expect(requireElement<HTMLAnchorElement>(container, '[aria-current="page"]').textContent).toBe('Kostenverwaltung');
+  });
+
+  it('broadcasts navigation when selecting a canonical link from an aliased hash', () => {
+    window.history.replaceState(null, '', '#metering');
+    const onHashChange = vi.fn();
+    window.addEventListener('hashchange', onHashChange, { once: true });
+    renderShell({
+      sections: [
+        sections[0],
+        { id: 'expenses', label: 'Kostenverwaltung', aliases: ['metering'], content: <h2>Kosteninhalt</h2> },
+      ],
+    });
+
+    click(requireElement(container, 'a[href="#expenses"]'));
+
+    expect(window.location.hash).toBe('#expenses');
+    expect(onHashChange).toHaveBeenCalledOnce();
+  });
+
+  it('checks server reachability when the interface loads', async () => {
+    const healthRequest = vi.spyOn(apiClient, 'GET').mockResolvedValue({
+      data: { status: 'ok', reachable: true, checked_at: '2026-09-24T00:00:00Z' },
+    } as never);
+    await act(async () => {
+      root.render(<AppShell sections={sections} initialSectionId="dashboard" />);
+      await new Promise(resolve => setTimeout(resolve, 0));
+    });
+    expect(healthRequest).toHaveBeenCalledWith('/api/v1/health');
+    expect(container.textContent).toContain('Server erreichbar');
+  });
 
   it('selects a section through navigation and updates the hash', () => {
     const pushState = vi.spyOn(window.history, 'pushState');

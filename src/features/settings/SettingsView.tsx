@@ -72,8 +72,8 @@ export function SettingsView() {
     try {
       await updateAppSettings({ show_delete_actions: showDelete });
       showMessage({ type: 'success', text: 'Allgemeine Einstellungen gespeichert.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (err) {
+      showMessage({ type: 'error', text: `Fehler: ${(err instanceof Error ? err.message : String(err))}` });
     } finally {
       setIsSavingApp(false);
     }
@@ -85,12 +85,11 @@ export function SettingsView() {
     try {
       await updatePaperlessSettings({ 
         base_url: plUrl, 
-        // Only send token if it's not the masked string
-        api_token: plToken && !plToken.includes('***') ? plToken : null 
+        api_token: plToken && plToken !== paperlessSettings?.token_masked ? plToken : null
       });
       showMessage({ type: 'success', text: 'Paperless-Einstellungen gespeichert.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (err) {
+      showMessage({ type: 'error', text: `Fehler: ${(err instanceof Error ? err.message : String(err))}` });
     } finally {
       setIsSavingPl(false);
     }

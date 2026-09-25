@@ -1,10 +1,18 @@
 import { useState } from 'react';
+import type { components } from '../../api/schema';
 import { useTenancy } from './useTenancy';
 import { TenantForm } from './TenantForm';
 import { LeaseForm } from './LeaseForm';
 import { useGlobalMessages } from '../../app/AppShell';
-import { useDeleteActions } from '../../hooks/useDeleteActions';
+import { useDeleteActions } from '../settings';
 import { InlineListItem } from '../../components/InlineListItem';
+
+type TenantWrite = components['schemas']['TenantWrite'];
+type LeaseWrite = components['schemas']['LeaseWrite'];
+
+function errorMessage(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause);
+}
 
 export function TenancyView() {
   const { tenancy, isLoading, error, createTenant, updateTenant, deleteTenant, createLease, updateLease, deleteLease } = useTenancy();
@@ -29,7 +37,7 @@ export function TenancyView() {
     l.unit_label?.toLowerCase().includes(filterText.toLowerCase())
   ) || [];
 
-  const handleSaveTenant = async (data: any, id?: number) => {
+  const handleSaveTenant = async (data: TenantWrite, id?: number) => {
     try {
       if (id) {
         await updateTenant(id, data);
@@ -39,12 +47,12 @@ export function TenancyView() {
         setIsCreatingTenant(false);
       }
       showMessage({ type: 'success', text: 'Mieter gespeichert.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${errorMessage(cause)}` });
     }
   };
 
-  const handleSaveLease = async (data: any, id?: number) => {
+  const handleSaveLease = async (data: LeaseWrite, id?: number) => {
     try {
       if (id) {
         await updateLease(id, data);
@@ -54,8 +62,8 @@ export function TenancyView() {
         setIsCreatingLease(false);
       }
       showMessage({ type: 'success', text: 'Mietvertrag gespeichert.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${errorMessage(cause)}` });
     }
   };
 
@@ -64,8 +72,8 @@ export function TenancyView() {
     try {
       await deleteTenant(id);
       showMessage({ type: 'success', text: 'Mieter gelöscht.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${errorMessage(cause)}` });
     }
   };
 
@@ -74,8 +82,8 @@ export function TenancyView() {
     try {
       await deleteLease(id);
       showMessage({ type: 'success', text: 'Mietvertrag gelöscht.' });
-    } catch (err: any) {
-      showMessage({ type: 'error', text: `Fehler: ${err.message}` });
+    } catch (cause) {
+      showMessage({ type: 'error', text: `Fehler: ${errorMessage(cause)}` });
     }
   };
 

@@ -82,6 +82,23 @@ def download_period_ods(
 
 
 @router.get(
+    "/api/v1/settlement-runs/{settlement_id}/leases/{lease_id}/document.pdf",
+    response_class=Response,
+    responses=PDF_RESPONSE,
+)
+def download_run_pdf(
+    settlement_id: SettlementRunId,
+    lease_id: PositivePathId,
+    request: Request,
+    connection: ReadConnection,
+) -> Response:
+    contents, filename = SettlementDocuments(connection, request.app.state.config).pdf_for_run(
+        settlement_id, lease_id
+    )
+    return _attachment(contents, filename, "application/pdf")
+
+
+@router.get(
     "/api/v1/settlement-runs/{settlement_id}/leases/{lease_id}/document.ods",
     response_class=Response,
     responses=ODS_RESPONSE,

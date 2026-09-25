@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import type { components } from '../../api/schema';
 import { apiClient } from '../../api/client';
 import { useGlobalMessages } from '../../app/AppShell';
-import { useDeleteActions } from '../../hooks/useDeleteActions';
+import { useDeleteActions } from '../settings';
 import { MeterChart } from './MeterChart';
 import { useMetering } from './useMetering';
 
@@ -93,8 +93,14 @@ export function MeteringView() {
         <td><button className="button button-small button-outline" onClick={() => { setSelected(item.id); invalidateConsumption(); }}>{item.label}</button> {item.is_archived && 'Archiviert'}</td>
         <td>{item.object_name ?? `${item.object_type} #${item.object_id}`}</td>
         <td>{item.latest_reading_value ?? '–'} {item.unit} · {item.latest_reading_date ?? '–'}</td>
-        <td><button className="button button-small button-outline" onClick={() => setEditing(item)}>Bearbeiten</button>{' '}
-          <button className="button button-small button-outline" onClick={() => void act(() => item.is_archived ? restoreMeter(item.id) : archiveMeter(item.id), item.is_archived ? 'Zähler wiederhergestellt.' : 'Zähler archiviert.')}>{item.is_archived ? 'Wiederherstellen' : 'Archivieren'}</button>{' '}
+        <td>{!item.is_archived && <button className="button button-small button-outline" onClick={() => setEditing(item)}>Bearbeiten</button>}{' '}
+          {(item.is_archived || showDeleteActions) && <button className="button button-small button-outline" onClick={() => void act(async () => {
+            if (item.is_archived) await restoreMeter(item.id);
+            else {
+              await archiveMeter(item.id);
+              setEditing(current => current !== 'new' && current?.id === item.id ? null : current);
+            }
+          }, item.is_archived ? 'Zähler wiederhergestellt.' : 'Zähler archiviert.')}>{item.is_archived ? 'Wiederherstellen' : 'Archivieren'}</button>}{' '}
           {showDeleteActions && item.is_archived && <button className="button button-small button-outline" onClick={() => { if (window.confirm('Zähler löschen?')) void act(() => deleteMeter(item.id), 'Zähler gelöscht.'); }}>Löschen</button>}
         </td>
       </tr>)}</tbody></table></div>
@@ -105,7 +111,7 @@ export function MeteringView() {
         <label>Zählerstand ({meter.unit})<input required type="number" min="0" step="any" value={readingValue} onChange={event => setReadingValue(event.target.value)} /></label>
         <button className="button" type="submit">Messwert erfassen</button>
       </form>}
-      <MeterChart readings={readings} unit={meter.unit} />
+      <MeterChart key={meter.id} readings={readings} unit={meter.unit} />
       <form className="inline-form" onSubmit={event => { event.preventDefault(); setLocalError(null); invalidateConsumption(); const request = consumptionRequest.current; void consumption(meter.id, start, end).then(value => { if (request === consumptionRequest.current) setResult(value); }).catch(cause => { if (request === consumptionRequest.current) setLocalError(String(cause)); }); }}>
         <label>Verbrauch von<input required type="date" value={start} onChange={event => { setStart(event.target.value); invalidateConsumption(); }} /></label>
         <label>Bis<input required type="date" value={end} onChange={event => { setEnd(event.target.value); invalidateConsumption(); }} /></label>

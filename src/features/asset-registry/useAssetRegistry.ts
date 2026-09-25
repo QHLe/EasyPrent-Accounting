@@ -7,6 +7,7 @@ type PropertyWrite = components['schemas']['PropertyWrite'];
 type BuildingWrite = components['schemas']['BuildingWrite'];
 type UnitWrite = components['schemas']['UnitWrite'];
 type RoomWrite = components['schemas']['RoomWrite'];
+type OrganizationWrite = components['schemas']['OrganizationWrite'];
 
 export function useAssetRegistry() {
   const [assets, setAssets] = useState<AssetListResponse | null>(null);
@@ -17,53 +18,62 @@ export function useAssetRegistry() {
     setIsLoading(true);
     setError(null);
     try {
-      const res = await apiClient.GET('/api/v1/assets');
-      if (res.data) setAssets(res.data);
-    } catch (err: any) {
-      setError(err);
+      const response = await apiClient.GET('/api/v1/assets');
+      if (response.data) setAssets(response.data);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause : new Error(String(cause)));
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchAssets();
+    void fetchAssets();
   }, [fetchAssets]);
 
-  const mutate = async (method: 'POST' | 'PUT' | 'DELETE', url: any, params?: any, body?: any) => {
-    await (apiClient as any)[method](url, { params, body });
+  const mutate = async (request: Promise<unknown>) => {
+    await request;
     await fetchAssets();
   };
 
-  const createProperty = (data: PropertyWrite) => mutate('POST', '/api/v1/properties', undefined, data);
-  const updateProperty = (id: number, data: PropertyWrite) => mutate('PUT', '/api/v1/properties/{property_id}', { path: { property_id: id } }, data);
-  const archiveProperty = (id: number) => mutate('POST', '/api/v1/properties/{property_id}/archive', { path: { property_id: id } });
-  const deleteProperty = (id: number) => mutate('DELETE', '/api/v1/properties/{property_id}', { path: { property_id: id } });
-
-  const createBuilding = (data: BuildingWrite) => mutate('POST', '/api/v1/buildings', undefined, data);
-  const updateBuilding = (id: number, data: BuildingWrite) => mutate('PUT', '/api/v1/buildings/{building_id}', { path: { building_id: id } }, data);
-  const archiveBuilding = (id: number) => mutate('POST', '/api/v1/buildings/{building_id}/archive', { path: { building_id: id } });
-  const deleteBuilding = (id: number) => mutate('DELETE', '/api/v1/buildings/{building_id}', { path: { building_id: id } });
-
-  const createUnit = (data: UnitWrite) => mutate('POST', '/api/v1/units', undefined, data);
-  const updateUnit = (id: number, data: UnitWrite) => mutate('PUT', '/api/v1/units/{unit_id}', { path: { unit_id: id } }, data);
-  const archiveUnit = (id: number) => mutate('POST', '/api/v1/units/{unit_id}/archive', { path: { unit_id: id } });
-  const deleteUnit = (id: number) => mutate('DELETE', '/api/v1/units/{unit_id}', { path: { unit_id: id } });
-
-  const createRoom = (data: RoomWrite) => mutate('POST', '/api/v1/rooms', undefined, data);
-  const updateRoom = (id: number, data: RoomWrite) => mutate('PUT', '/api/v1/rooms/{room_id}', { path: { room_id: id } }, data);
-  const archiveRoom = (id: number) => mutate('POST', '/api/v1/rooms/{room_id}/archive', { path: { room_id: id } });
-  const deleteRoom = (id: number) => mutate('DELETE', '/api/v1/rooms/{room_id}', { path: { room_id: id } });
-
-  const restoreAsset = async (type: 'property' | 'building' | 'unit' | 'room', id: number) => {
-    const endpoints = {
-      property: `/api/v1/properties/${id}/restore`,
-      building: `/api/v1/buildings/${id}/restore`,
-      unit: `/api/v1/units/${id}/restore`,
-      room: `/api/v1/rooms/${id}/restore`
-    } as const;
-    await apiClient.POST(endpoints[type] as any, { params: { path: { [`${type}_id`]: id } as any } } as any);
+  const createOrganization = async (data: OrganizationWrite) => {
+    const response = await apiClient.POST('/api/v1/organizations', { body: data });
+    if (!response.data) throw new Error('Organisation konnte nicht erstellt werden.');
     await fetchAssets();
+    return response.data;
+  };
+
+  const createProperty = (data: PropertyWrite) => mutate(apiClient.POST('/api/v1/properties', { body: data }));
+  const updateProperty = (id: number, data: PropertyWrite) => mutate(apiClient.PUT('/api/v1/properties/{property_id}', { params: { path: { property_id: id } }, body: data }));
+  const archiveProperty = (id: number) => mutate(apiClient.POST('/api/v1/properties/{property_id}/archive', { params: { path: { property_id: id } } }));
+  const deleteProperty = (id: number) => mutate(apiClient.DELETE('/api/v1/properties/{property_id}', { params: { path: { property_id: id } } }));
+
+  const createBuilding = (data: BuildingWrite) => mutate(apiClient.POST('/api/v1/buildings', { body: data }));
+  const updateBuilding = (id: number, data: BuildingWrite) => mutate(apiClient.PUT('/api/v1/buildings/{building_id}', { params: { path: { building_id: id } }, body: data }));
+  const archiveBuilding = (id: number) => mutate(apiClient.POST('/api/v1/buildings/{building_id}/archive', { params: { path: { building_id: id } } }));
+  const deleteBuilding = (id: number) => mutate(apiClient.DELETE('/api/v1/buildings/{building_id}', { params: { path: { building_id: id } } }));
+
+  const createUnit = (data: UnitWrite) => mutate(apiClient.POST('/api/v1/units', { body: data }));
+  const updateUnit = (id: number, data: UnitWrite) => mutate(apiClient.PUT('/api/v1/units/{unit_id}', { params: { path: { unit_id: id } }, body: data }));
+  const archiveUnit = (id: number) => mutate(apiClient.POST('/api/v1/units/{unit_id}/archive', { params: { path: { unit_id: id } } }));
+  const deleteUnit = (id: number) => mutate(apiClient.DELETE('/api/v1/units/{unit_id}', { params: { path: { unit_id: id } } }));
+
+  const createRoom = (data: RoomWrite) => mutate(apiClient.POST('/api/v1/rooms', { body: data }));
+  const updateRoom = (id: number, data: RoomWrite) => mutate(apiClient.PUT('/api/v1/rooms/{room_id}', { params: { path: { room_id: id } }, body: data }));
+  const archiveRoom = (id: number) => mutate(apiClient.POST('/api/v1/rooms/{room_id}/archive', { params: { path: { room_id: id } } }));
+  const deleteRoom = (id: number) => mutate(apiClient.DELETE('/api/v1/rooms/{room_id}', { params: { path: { room_id: id } } }));
+
+  const restoreAsset = (type: 'property' | 'building' | 'unit' | 'room', id: number) => {
+    switch (type) {
+      case 'property':
+        return mutate(apiClient.POST('/api/v1/properties/{property_id}/restore', { params: { path: { property_id: id } } }));
+      case 'building':
+        return mutate(apiClient.POST('/api/v1/buildings/{building_id}/restore', { params: { path: { building_id: id } } }));
+      case 'unit':
+        return mutate(apiClient.POST('/api/v1/units/{unit_id}/restore', { params: { path: { unit_id: id } } }));
+      case 'room':
+        return mutate(apiClient.POST('/api/v1/rooms/{room_id}/restore', { params: { path: { room_id: id } } }));
+    }
   };
 
   return {
@@ -71,10 +81,11 @@ export function useAssetRegistry() {
     isLoading,
     error,
     refresh: fetchAssets,
+    createOrganization,
     createProperty, updateProperty, archiveProperty, deleteProperty,
     createBuilding, updateBuilding, archiveBuilding, deleteBuilding,
     createUnit, updateUnit, archiveUnit, deleteUnit,
     createRoom, updateRoom, archiveRoom, deleteRoom,
-    restoreAsset
+    restoreAsset,
   };
 }

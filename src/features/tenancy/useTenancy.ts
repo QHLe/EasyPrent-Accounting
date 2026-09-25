@@ -17,29 +17,41 @@ export function useTenancy() {
     try {
       const res = await apiClient.GET('/api/v1/tenancy');
       if (res.data) setTenancy(res.data);
-    } catch (err: any) {
-      setError(err);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause : new Error(String(cause)));
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchTenancy();
+    void fetchTenancy();
   }, [fetchTenancy]);
 
-  const mutate = async (method: 'POST' | 'PUT' | 'DELETE', url: any, params?: any, body?: any) => {
-    await (apiClient as any)[method](url, { params, body });
+  const mutate = async (request: Promise<unknown>) => {
+    await request;
     await fetchTenancy();
   };
 
-  const createTenant = (data: TenantWrite) => mutate('POST', '/api/v1/tenants', undefined, data);
-  const updateTenant = (id: number, data: TenantWrite) => mutate('PUT', '/api/v1/tenants/{tenant_id}', { path: { tenant_id: id } }, data);
-  const deleteTenant = (id: number) => mutate('DELETE', '/api/v1/tenants/{tenant_id}', { path: { tenant_id: id } });
+  const createTenant = (data: TenantWrite) => mutate(
+    apiClient.POST('/api/v1/tenants', { body: data })
+  );
+  const updateTenant = (id: number, data: TenantWrite) => mutate(
+    apiClient.PUT('/api/v1/tenants/{tenant_id}', { params: { path: { tenant_id: id } }, body: data })
+  );
+  const deleteTenant = (id: number) => mutate(
+    apiClient.DELETE('/api/v1/tenants/{tenant_id}', { params: { path: { tenant_id: id } } })
+  );
 
-  const createLease = (data: LeaseWrite) => mutate('POST', '/api/v1/leases', undefined, data);
-  const updateLease = (id: number, data: LeaseWrite) => mutate('PUT', '/api/v1/leases/{lease_id}', { path: { lease_id: id } }, data);
-  const deleteLease = (id: number) => mutate('DELETE', '/api/v1/leases/{lease_id}', { path: { lease_id: id } });
+  const createLease = (data: LeaseWrite) => mutate(
+    apiClient.POST('/api/v1/leases', { body: data })
+  );
+  const updateLease = (id: number, data: LeaseWrite) => mutate(
+    apiClient.PUT('/api/v1/leases/{lease_id}', { params: { path: { lease_id: id } }, body: data })
+  );
+  const deleteLease = (id: number) => mutate(
+    apiClient.DELETE('/api/v1/leases/{lease_id}', { params: { path: { lease_id: id } } })
+  );
 
   return {
     tenancy,

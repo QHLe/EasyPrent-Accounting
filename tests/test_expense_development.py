@@ -121,6 +121,36 @@ class ExpenseDevelopmentTests(unittest.TestCase):
             ["0.00", "0.00", "0.00"],
         )
 
+    def test_target_filter_keeps_server_pricing_scoped_to_one_object(self) -> None:
+        connection = get_connection(self.database)
+        connection.execute(
+            "INSERT INTO properties(organization_id, name, street, city, postal_code) "
+            "VALUES (1, 'Second', 'Road', 'Town', '12345')"
+        )
+        connection.execute(
+            "UPDATE expense_items SET object_id = 2 WHERE expense_category = 'Tax'"
+        )
+        connection.commit()
+        connection.close()
+
+        first = self.client.get(
+            "/api/v1/expenses/development",
+            params={"year": 2024, "object_type": "property", "object_id": 1},
+        )
+        second = self.client.get(
+            "/api/v1/expenses/development",
+            params={"year": 2024, "object_type": "property", "object_id": 2},
+        )
+        self.assertEqual(first.status_code, 200, first.text)
+        self.assertEqual(second.status_code, 200, second.text)
+        self.assertEqual([item["expense_category"] for item in first.json()["categories"]], ["Heat", "Rent"])
+        self.assertEqual([item["expense_category"] for item in second.json()["categories"]], ["Tax"])
+        self.assertEqual(second.json()["total_amount"], "59.00")
+        missing_id = self.client.get(
+            "/api/v1/expenses/development", params={"year": 2024, "object_type": "property"}
+        )
+        self.assertEqual(missing_id.status_code, 422)
+
     def test_year_validation_uses_common_error_envelope(self) -> None:
         response = self.client.get("/api/v1/expenses/development?year=9999")
         self.assertEqual(response.status_code, 422)

@@ -97,9 +97,15 @@ class RoomResponse(RoomWrite):
     archived_at: str | None = None
 
 
+class OrganizationWrite(HttpModel):
+    name: str
+    organization_type: Literal["private", "property_management"]
+
+
 class OrganizationResponse(HttpModel):
     id: int
     name: str
+    organization_type: str
 
 
 class AssetListResponse(HttpModel):
@@ -135,6 +141,12 @@ def _response(model: type[ResponseModel], row: dict) -> ResponseModel:
 
 
 router = APIRouter(tags=["Asset Registry"])
+
+
+@router.post("/api/v1/organizations", status_code=201, response_model=OrganizationResponse)
+def create_organization(payload: OrganizationWrite, connection: WriteConnection) -> OrganizationResponse:
+    row = AssetRegistry(connection).create_organization(payload.model_dump())
+    return _response(OrganizationResponse, row)
 
 
 @router.get("/api/v1/assets", response_model=AssetListResponse)

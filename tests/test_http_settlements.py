@@ -46,8 +46,10 @@ class SettlementHttpTests(unittest.TestCase):
         self.assertEqual(response.headers["content-type"], "application/json")
         settlement = response.json()
         self.assertEqual(settlement["totals"], {
-            "costs": "341100.00", "advances": "0.00", "balance": "341100.00",
+            "costs": "341100.00", "advances": None, "balance": None,
         })
+        self.assertIsNone(settlement["results"][0]["advances_paid"])
+        self.assertIsNone(settlement["results"][0]["balance"])
         first = settlement["results"][0]
         self.assertEqual(first["allocated_costs"], "254488.17")
         self.assertEqual(first["line_items"][0]["period_amount"], "4200.00")
@@ -99,7 +101,8 @@ class SettlementHttpTests(unittest.TestCase):
         refreshed_period = client.post("/api/v1/settlements/refresh", json=period)
         self.assertEqual(refreshed_period.status_code, 200, refreshed_period.text)
         self.assertEqual(refreshed_period.json()["import"]["imported"], 1)
-        self.assertEqual(refreshed_period.json()["settlement"]["totals"]["advances"], "75.05")
+        self.assertEqual(refreshed_period.json()["settlement"]["results"][0]["advances_paid"], "75.05")
+        self.assertIsNone(refreshed_period.json()["settlement"]["totals"]["advances"])
 
         run = client.post("/api/v1/settlement-runs", json={"property_id": 1, "year": 2025})
         run_id = run.json()["id"]
@@ -107,20 +110,22 @@ class SettlementHttpTests(unittest.TestCase):
         self.assertEqual(refreshed_run.status_code, 200, refreshed_run.text)
         self.assertEqual(refreshed_run.json()["import"]["existing"], 1)
         self.assertEqual(refreshed_run.json()["overview"]["open_payments"][0]["amount"], "-75.05")
-        self.assertEqual(refreshed_run.json()["overview"]["settlement"]["totals"]["advances"], "0.00")
+        self.assertIsNone(refreshed_run.json()["overview"]["settlement"]["totals"]["advances"])
 
         considered = client.post(f"/api/v1/settlement-runs/{run_id}/payments/payment-1/consider")
         self.assertEqual(considered.status_code, 200, considered.text)
         self.assertEqual(considered.json()["considered_payments"][0]["amount"], "-75.05")
-        self.assertEqual(considered.json()["settlement"]["totals"]["advances"], "75.05")
+        self.assertEqual(considered.json()["settlement"]["results"][0]["advances_paid"], "75.05")
+        self.assertIsNone(considered.json()["settlement"]["totals"]["advances"])
 
         unassigned = client.post(f"/api/v1/settlement-runs/{run_id}/payments/payment-1/unassign")
         self.assertEqual(unassigned.status_code, 200, unassigned.text)
-        self.assertEqual(unassigned.json()["settlement"]["totals"]["advances"], "0.00")
+        self.assertIsNone(unassigned.json()["settlement"]["totals"]["advances"])
 
         all_considered = client.post(f"/api/v1/settlement-runs/{run_id}/payments/consider-all")
         self.assertEqual(all_considered.status_code, 200, all_considered.text)
-        self.assertEqual(all_considered.json()["settlement"]["totals"]["advances"], "75.05")
+        self.assertEqual(all_considered.json()["settlement"]["results"][0]["advances_paid"], "75.05")
+        self.assertIsNone(all_considered.json()["settlement"]["totals"]["advances"])
 
     def test_invalid_periods_targets_and_runs_return_an_error_envelope(self) -> None:
         invalid_period = self.client.get("/api/v1/settlements", params={
@@ -157,7 +162,12 @@ class SettlementHttpTests(unittest.TestCase):
             for field_name in field_names:
                 with self.subTest(model=model_name, field=field_name):
                     field = schemas[model_name]["properties"][field_name]
-                    self.assertEqual(field["type"], "string")
+                    if field_name in {"advances", "advances_paid", "balance"}:
+                        self.assertEqual(
+                            {part["type"] for part in field["anyOf"]}, {"string", "null"}
+                        )
+                    else:
+                        self.assertEqual(field["type"], "string")
 
 
 if __name__ == "__main__":

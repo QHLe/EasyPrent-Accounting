@@ -34,15 +34,15 @@ export function useSettings() {
       if (plRes.data) setPaperlessSettings(plRes.data);
       if (gnucashRes.data) setGnucashSettings(gnucashRes.data);
       if (plStatusRes.data) setPaperlessStatus(plStatusRes.data);
-    } catch (err: any) {
-      setError(err);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause : new Error(String(cause)));
     } finally {
       setIsLoading(false);
     }
   }, []);
 
   useEffect(() => {
-    fetchSettings();
+    void fetchSettings();
   }, [fetchSettings]);
 
   const updateAppSettings = async (data: ApplicationSettingsWrite) => {

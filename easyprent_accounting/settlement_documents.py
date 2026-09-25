@@ -94,8 +94,8 @@ class SettlementDocumentModel:
     period_label: str
     line_items: tuple[SettlementDocumentLine, ...]
     allocated_costs: str
-    advances_paid: str
-    balance: str
+    advances_paid: str | None
+    balance: str | None
     advance_payments: tuple[SettlementDocumentPayment, ...]
 
 
@@ -227,8 +227,11 @@ class SettlementDocuments:
     def pdf_for_period(
         self, property_id: int | None, lease_id: int,
         period_start: str, period_end: str, unit_id: int | None = None,
+        payment_split_guids: set[str] | None = None,
     ) -> tuple[bytes, str]:
-        model = self.model_for_period(property_id, lease_id, period_start, period_end, unit_id)
+        model = self.model_for_period(
+            property_id, lease_id, period_start, period_end, unit_id, payment_split_guids
+        )
         stream = BytesIO()
         document = SimpleDocTemplate(stream, pagesize=A4, leftMargin=18 * mm,
                                      rightMargin=18 * mm, topMargin=18 * mm)
@@ -269,6 +272,39 @@ class SettlementDocuments:
             ("BOTTOMPADDING", (0, 0), (-1, -1), 5),
         ]))
         story.append(table)
+        story.append(Spacer(1, 6 * mm))
+        if model.advances_paid is None or model.balance is None:
+            story.append(Paragraph(
+                "Geleistete Vorauszahlungen: noch keine Zahlungen berücksichtigt. "
+                "Ein Saldo wird deshalb nicht ausgewiesen.", styles["Normal"]
+            ))
+        else:
+            payment_rows = [["Geleistete Vorauszahlungen", "Datum", "Betrag"]]
+            for payment in model.advance_payments:
+                payment_rows.append([
+                    Paragraph(html.escape(payment.description or "Zahlung"), styles["Normal"]),
+                    payment.booking_date,
+                    _money(payment.amount),
+                ])
+            payment_rows.append(["Summe", "", _money(model.advances_paid)])
+            payment_table = Table(
+                payment_rows, colWidths=[94 * mm, 35 * mm, 40 * mm], repeatRows=1
+            )
+            payment_table.setStyle(TableStyle([
+                ("BACKGROUND", (0, 0), (-1, 0), colors.HexColor("#e8edf2")),
+                ("GRID", (0, 0), (-1, -1), 0.25, colors.grey),
+                ("FONTNAME", (0, 0), (-1, 0), "Helvetica-Bold"),
+                ("FONTNAME", (0, -1), (-1, -1), "Helvetica-Bold"),
+                ("ALIGN", (-1, 1), (-1, -1), "RIGHT"),
+                ("VALIGN", (0, 0), (-1, -1), "TOP"),
+                ("FONTSIZE", (0, 0), (-1, -1), 8),
+            ]))
+            story.extend((payment_table, Spacer(1, 4 * mm)))
+            balance = Decimal(model.balance)
+            label = "Nachzahlung" if balance > 0 else "Guthaben" if balance < 0 else "Saldo"
+            story.append(Paragraph(
+                html.escape(f"{label}: {_money(str(abs(balance)))}"), styles["Heading3"]
+            ))
         document.build(story)
         safe_tenant = "".join(char if char.isalnum() else "-" for char in model.tenant_name)
         return stream.getvalue(), f"Nebenkostenabrechnung-{safe_tenant}-{period_start[:4]}.pdf"
@@ -307,7 +343,7 @@ class SettlementDocuments:
         safe_tenant = "".join(char if char.isalnum() else "-" for char in model.tenant_name)
         return contents, f"Nebenkostenabrechnung-{safe_tenant}-{period_start[:4]}.ods"
 
-    def ods_for_run(self, settlement_id: str, lease_id: int) -> tuple[bytes, str]:
+    def _run_period_and_payments(self, settlement_id: str) -> tuple[sqlite3.Row, set[str]]:
         run = self.connection.execute(
             "SELECT * FROM settlement_runs WHERE id = ?", (settlement_id,)
         ).fetchone()
@@ -321,6 +357,17 @@ class SettlementDocuments:
                 (settlement_id,),
             ).fetchall()
         }
+        return run, considered
+
+    def pdf_for_run(self, settlement_id: str, lease_id: int) -> tuple[bytes, str]:
+        run, considered = self._run_period_and_payments(settlement_id)
+        return self.pdf_for_period(
+            run["property_id"], lease_id, run["period_start"], run["period_end"],
+            run["unit_id"], considered,
+        )
+
+    def ods_for_run(self, settlement_id: str, lease_id: int) -> tuple[bytes, str]:
+        run, considered = self._run_period_and_payments(settlement_id)
         return self.ods_for_period(
             run["property_id"], lease_id, run["period_start"], run["period_end"],
             run["unit_id"], considered,

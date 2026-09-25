@@ -4,7 +4,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+from collections import OrderedDict
 import sqlite3
+from threading import Lock
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Literal
@@ -66,6 +68,41 @@ _OWNERS: dict[DocumentOwner, _DocumentOwner] = {
     "tenant": _DocumentOwner("tenant", "tenant_documents", "tenants", "tenant_id"),
     "lease": _DocumentOwner("lease", "lease_documents", "leases", "lease_id"),
 }
+
+# Rotate a bounded lookup across requests so an offline first task cannot starve others.
+MAX_TASK_LOOKUPS_PER_REQUEST = 1
+_TASK_CURSOR_LIMIT = 1024
+_task_cursor_lock = Lock()
+_task_cursors: OrderedDict[tuple[DocumentOwner, int], int] = OrderedDict()
+
+
+@dataclass(frozen=True, slots=True)
+class TaskResolution:
+    document_id: int
+    task_id: str
+    upload_status: Literal["paperless_uploaded", "paperless_error"]
+    paperless_document_id: str | None = None
+    paperless_reference_url: str | None = None
+    upload_error: str | None = None
+
+
+def _rotating_task_batch(
+    owner: _DocumentOwner, resource_id: int, queued: list[sqlite3.Row]
+) -> list[sqlite3.Row]:
+    if not queued:
+        return []
+    key = (owner.name, resource_id)
+    with _task_cursor_lock:
+        after_id = _task_cursors.get(key, 0)
+        first = next(
+            (index for index, row in enumerate(queued) if int(row["id"]) > after_id), 0
+        )
+        selected = (queued[first:] + queued[:first])[:MAX_TASK_LOOKUPS_PER_REQUEST]
+        _task_cursors[key] = int(selected[-1]["id"])
+        _task_cursors.move_to_end(key)
+        if len(_task_cursors) > _TASK_CURSOR_LIMIT:
+            _task_cursors.popitem(last=False)
+    return selected
 
 
 def _owner(resource_type: DocumentOwner) -> _DocumentOwner:
@@ -237,19 +274,118 @@ class LinkedDocuments:
         self.connection = connection
         self.paperless = paperless
 
-    def list(self, resource_type: DocumentOwner, resource_id: int) -> dict:
+    def resolve_queued_tasks(
+        self, resource_type: DocumentOwner, resource_id: int, document_id: int | None = None
+    ) -> list[TaskResolution]:
+        """Ask Paperless about one queued task without writing SQLite."""
+
+        owner = _owner(resource_type)
+        base_url, token = _latest_paperless_credentials(self.connection)
+        if not base_url or not token:
+            return []
+        where = f"{owner.owner_field} = ? AND upload_status = 'paperless_queued'"
+        parameters = [resource_id]
+        if document_id is not None:
+            where += " AND id = ?"
+            parameters.append(document_id)
+        queued = self.connection.execute(
+            f"SELECT id, paperless_task_id FROM {owner.table} WHERE {where} ORDER BY id",
+            parameters,
+        ).fetchall()
+        candidates = queued[:1] if document_id is not None else _rotating_task_batch(
+            owner, resource_id, queued
+        )
+        resolutions: list[TaskResolution] = []
+        for row in candidates:
+            task_id = str(row["paperless_task_id"] or "").strip()
+            if not task_id:
+                continue
+            try:
+                result = self.paperless.resolve_task(base_url, token, task_id)
+            except ValueError:
+                # A temporary Paperless failure leaves the task eligible for a later poll.
+                continue
+            status = result.get("upload_status")
+            if status == "paperless_uploaded":
+                try:
+                    resolved_document_id = _normalize_paperless_document_id(
+                        result.get("paperless_document_id"), "paperless_document_id"
+                    )
+                except ValueError:
+                    resolutions.append(TaskResolution(
+                        int(row["id"]), task_id, "paperless_error",
+                        upload_error="Paperless-Auftrag abgeschlossen, aber Dokument-ID fehlt.",
+                    ))
+                    continue
+                resolutions.append(TaskResolution(
+                    int(row["id"]), task_id, "paperless_uploaded",
+                    paperless_document_id=resolved_document_id,
+                    paperless_reference_url=paperless_document_url(base_url, resolved_document_id),
+                ))
+            elif status == "paperless_error":
+                resolutions.append(TaskResolution(
+                    int(row["id"]), task_id, "paperless_error",
+                    upload_error=str(result.get("upload_error") or "Paperless-Auftrag fehlgeschlagen."),
+                ))
+        return resolutions
+
+    def apply_task_resolutions(
+        self, resource_type: DocumentOwner, resource_id: int,
+        resolutions: list[TaskResolution],
+    ) -> None:
+        """Persist terminal states inside the caller's short write transaction."""
+
+        owner = _owner(resource_type)
+        for resolved in resolutions:
+            if resolved.upload_status == "paperless_uploaded":
+                self.connection.execute(
+                    f"""UPDATE {owner.table}
+                        SET paperless_document_id = ?, paperless_reference_url = ?,
+                            upload_status = 'paperless_uploaded', upload_error = NULL
+                        WHERE id = ? AND {owner.owner_field} = ?
+                          AND upload_status = 'paperless_queued' AND paperless_task_id = ?""",
+                    (
+                        resolved.paperless_document_id, resolved.paperless_reference_url,
+                        resolved.document_id, resource_id, resolved.task_id,
+                    ),
+                )
+            else:
+                self.connection.execute(
+                    f"""UPDATE {owner.table}
+                        SET upload_status = 'paperless_error', upload_error = ?
+                        WHERE id = ? AND {owner.owner_field} = ?
+                          AND upload_status = 'paperless_queued' AND paperless_task_id = ?""",
+                    (
+                        resolved.upload_error or "Paperless-Auftrag fehlgeschlagen.",
+                        resolved.document_id, resource_id, resolved.task_id,
+                    ),
+                )
+
+    def _refresh_queued_tasks(
+        self, owner: _DocumentOwner, resource_id: int, document_id: int | None = None
+    ) -> None:
+        resolutions = self.resolve_queued_tasks(owner.name, resource_id, document_id)
+        self.apply_task_resolutions(owner.name, resource_id, resolutions)
+
+    def list(
+        self, resource_type: DocumentOwner, resource_id: int, *, refresh_queued_tasks: bool = True
+    ) -> dict:
         owner = _owner(resource_type)
         _require_owner(self.connection, owner, resource_id)
+        if refresh_queued_tasks:
+            self._refresh_queued_tasks(owner, resource_id)
         return _list_response(self.connection, owner, resource_id)
 
-    def add(self, resource_type: DocumentOwner, resource_id: int, payload: dict) -> dict:
+    def prepare_add(
+        self, resource_type: DocumentOwner, resource_id: int, payload: dict
+    ) -> list[tuple[dict, dict]]:
+        """Validate and upload documents before opening a write transaction."""
+
         owner = _owner(resource_type)
         _require_owner(self.connection, owner, resource_id, editable=True)
         base_url, token = _latest_paperless_credentials(self.connection)
         normalized = _normalize_linked_documents_payload(payload, base_url)
-        created_ids = []
-        timestamp = datetime.now(UTC).replace(microsecond=0).isoformat()
-
+        prepared = []
         for document in normalized:
             if document["skip_paperless_upload"]:
                 paperless_result = document
@@ -269,6 +405,20 @@ class LinkedDocuments:
                         "document upload to Paperless failed: "
                         + str(paperless_result["upload_error"] or "unknown error")
                     )
+            prepared.append((document, paperless_result))
+        return prepared
+
+    def persist_add(
+        self, resource_type: DocumentOwner, resource_id: int,
+        prepared: list[tuple[dict, dict]],
+    ) -> dict:
+        """Insert a prepared batch within the caller's write transaction."""
+
+        owner = _owner(resource_type)
+        _require_owner(self.connection, owner, resource_id, editable=True)
+        created_ids = []
+        timestamp = datetime.now(UTC).replace(microsecond=0).isoformat()
+        for document, paperless_result in prepared:
             cursor = self.connection.execute(
                 f"""
                 INSERT INTO {owner.table} (
@@ -294,6 +444,12 @@ class LinkedDocuments:
             created_ids.append(int(cursor.lastrowid))
         return _list_response(self.connection, owner, resource_id, created_ids)
 
+    def add(self, resource_type: DocumentOwner, resource_id: int, payload: dict) -> dict:
+        return self.persist_add(
+            resource_type, resource_id,
+            self.prepare_add(resource_type, resource_id, payload),
+        )
+
     def delete(self, resource_type: DocumentOwner, resource_id: int, document_id: int) -> dict:
         owner = _owner(resource_type)
         _require_owner(self.connection, owner, resource_id, editable=True)
@@ -317,10 +473,15 @@ class LinkedDocuments:
             result["resource_id"] = resource_id
         return result
 
-    def download(self, resource_type: DocumentOwner, resource_id: int, document_id: int) -> dict:
+    def download(
+        self, resource_type: DocumentOwner, resource_id: int, document_id: int, *,
+        refresh_queued_tasks: bool = True,
+    ) -> dict:
         owner = _owner(resource_type)
         if owner.name != "expense":
             _require_owner(self.connection, owner, resource_id)
+        if refresh_queued_tasks:
+            self._refresh_queued_tasks(owner, resource_id, document_id)
         row = self.connection.execute(
             f"SELECT filename, content_type, content_blob, paperless_document_id "
             f"FROM {owner.table} WHERE id = ? AND {owner.owner_field} = ?",

@@ -12,11 +12,13 @@ import {
 
 import { Messages, type MessageType } from '../components/Messages';
 import { Navigation } from '../components/Navigation';
+import { ServerStatus } from '../components/ServerStatus';
 
 export type ShellSection = Readonly<{
   id: string;
   label: string;
   content: ReactNode;
+  aliases?: readonly string[];
 }>;
 
 export type GlobalMessageInput = Readonly<{
@@ -61,9 +63,9 @@ export function AppShell({ sections, initialSectionId }: AppShellProps) {
     sections.find((section) => section.id === initialSectionId) ?? sections[0];
   const resolveSectionId = useCallback(
     (candidate: string) =>
-      sections.some((section) => section.id === candidate)
-        ? candidate
-        : fallbackSection.id,
+      sections.find((section) => section.id === candidate)?.id
+      ?? sections.find((section) => section.aliases?.includes(candidate))?.id
+      ?? fallbackSection.id,
     [fallbackSection.id, sections],
   );
   const [activeSectionId, setActiveSectionId] = useState(() =>
@@ -112,7 +114,12 @@ export function AppShell({ sections, initialSectionId }: AppShellProps) {
     setActiveSectionId(resolvedSectionId);
     const nextHash = `#${encodeURIComponent(resolvedSectionId)}`;
     if (window.location.hash !== nextHash) {
+      const oldURL = window.location.href;
       window.history.pushState(null, '', nextHash);
+      window.dispatchEvent(new HashChangeEvent('hashchange', {
+        oldURL,
+        newURL: window.location.href,
+      }));
     }
   };
 
@@ -127,6 +134,7 @@ export function AppShell({ sections, initialSectionId }: AppShellProps) {
           <p className="lede">
             Immobilien, Mietverhältnisse, Kosten und Abrechnungen an einem Ort verwalten.
           </p>
+          <ServerStatus />
         </header>
         <main className="main-grid">
           <Navigation items={navigationItems} onNavigate={navigate} />

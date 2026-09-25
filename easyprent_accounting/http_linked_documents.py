@@ -8,7 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Path, Request, Response
 from pydantic import Field
 
-from .http_db import ReadConnection, WriteConnection
+from .http_db import ReadConnection, WriteConnection, run_short_write_transaction
 from .http_models import HttpModel
 from .linked_documents import DocumentOwner, LinkedDocuments, get_paperless_status
 
@@ -18,6 +18,10 @@ PositiveId = Annotated[int, Path(gt=0)]
 OWNER_NAMES: dict[OwnerPlural, DocumentOwner] = {
     "expenses": "expense", "tenants": "tenant", "leases": "lease",
 }
+INLINE_CONTENT_TYPES = frozenset({
+    "application/pdf", "image/png", "image/jpeg", "image/gif", "image/webp",
+    "text/plain", "text/csv",
+})
 
 
 class DocumentWrite(HttpModel):
@@ -72,6 +76,23 @@ class PaperlessStatusResponse(HttpModel):
 router = APIRouter(tags=["Linked Documents"])
 
 
+def _refresh_pending_documents(
+    resource_type: DocumentOwner, resource_id: int, request: Request,
+    connection: ReadConnection, document_id: int | None = None,
+) -> None:
+    paperless = request.app.state.paperless
+    resolutions = LinkedDocuments(connection, paperless).resolve_queued_tasks(
+        resource_type, resource_id, document_id
+    )
+    if resolutions:
+        run_short_write_transaction(
+            request.app.state.config.db_path,
+            lambda writer: LinkedDocuments(writer, paperless).apply_task_resolutions(
+                resource_type, resource_id, resolutions
+            ),
+        )
+
+
 @router.get("/api/v1/paperless/status", response_model=PaperlessStatusResponse)
 def paperless_status(request: Request, connection: ReadConnection) -> dict:
     return get_paperless_status(connection, request.app.state.paperless)
@@ -79,16 +100,28 @@ def paperless_status(request: Request, connection: ReadConnection) -> dict:
 
 @router.get("/api/v1/{owner_type}/{owner_id}/documents", response_model=DocumentListResponse)
 def list_documents(owner_type: OwnerPlural, owner_id: PositiveId, request: Request, connection: ReadConnection) -> dict:
-    return LinkedDocuments(connection, request.app.state.paperless).list(OWNER_NAMES[owner_type], owner_id)
+    resource_type = OWNER_NAMES[owner_type]
+    _refresh_pending_documents(resource_type, owner_id, request, connection)
+    return LinkedDocuments(connection, request.app.state.paperless).list(
+        resource_type, owner_id, refresh_queued_tasks=False
+    )
 
 
 @router.post("/api/v1/{owner_type}/{owner_id}/documents", status_code=201, response_model=DocumentListResponse)
 def add_documents(
     owner_type: OwnerPlural, owner_id: PositiveId, payload: DocumentBatchWrite,
-    request: Request, connection: WriteConnection,
+    request: Request, connection: ReadConnection,
 ) -> dict:
-    return LinkedDocuments(connection, request.app.state.paperless).add(
-        OWNER_NAMES[owner_type], owner_id, payload.model_dump(exclude_none=True)
+    resource_type = OWNER_NAMES[owner_type]
+    paperless = request.app.state.paperless
+    prepared = LinkedDocuments(connection, paperless).prepare_add(
+        resource_type, owner_id, payload.model_dump(exclude_none=True)
+    )
+    return run_short_write_transaction(
+        request.app.state.config.db_path,
+        lambda writer: LinkedDocuments(writer, paperless).persist_add(
+            resource_type, owner_id, prepared
+        ),
     )
 
 
@@ -110,12 +143,20 @@ def download_document(
     owner_type: OwnerPlural, owner_id: PositiveId, document_id: PositiveId,
     request: Request, connection: ReadConnection,
 ) -> Response:
+    resource_type = OWNER_NAMES[owner_type]
+    _refresh_pending_documents(resource_type, owner_id, request, connection, document_id)
     document = LinkedDocuments(connection, request.app.state.paperless).download(
-        OWNER_NAMES[owner_type], owner_id, document_id
+        resource_type, owner_id, document_id, refresh_queued_tasks=False
     )
     filename = quote(document["filename"], safe="")
+    content_type = document["content_type"]
+    media_type = content_type.split(";", 1)[0].strip().lower()
+    disposition = "inline" if media_type in INLINE_CONTENT_TYPES else "attachment"
     return Response(
         content=document["content_blob"],
-        media_type=document["content_type"],
-        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+        media_type=content_type,
+        headers={
+            "Content-Disposition": f"{disposition}; filename*=UTF-8''{filename}",
+            "X-Content-Type-Options": "nosniff",
+        },
     )

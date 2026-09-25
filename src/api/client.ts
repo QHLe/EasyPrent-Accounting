@@ -1,12 +1,10 @@
 import createClient from 'openapi-fetch';
-import type { paths } from './schema';
+import type { components, paths } from './schema';
 
 export const apiClient = createClient<paths>({ baseUrl: '/' });
 
-export interface ApiError {
-  code: string;
-  reason: string;
-}
+type ApiErrorResponse = components['schemas']['ErrorResponse'];
+type ApiError = ApiErrorResponse['error'];
 
 export class TransportError extends Error {
   public code: string;
@@ -20,11 +18,17 @@ export class TransportError extends Error {
   }
 }
 
-/**
- * Handles errors and unifies them into a generic TransportError.
- */
-export function handleApiError(errorResponse?: { error: ApiError }): never {
-  if (errorResponse?.error?.code) {
+function isApiErrorResponse(value: unknown): value is ApiErrorResponse {
+  if (typeof value !== 'object' || value === null || !('error' in value)) return false;
+  const detail = value.error;
+  return typeof detail === 'object' && detail !== null
+    && 'code' in detail && typeof detail.code === 'string'
+    && 'reason' in detail && typeof detail.reason === 'string';
+}
+
+/** Handles errors and unifies them into a TransportError. */
+export function handleApiError(errorResponse?: unknown): never {
+  if (isApiErrorResponse(errorResponse) && errorResponse.error.code) {
     throw new TransportError(errorResponse.error);
   }
   throw new TransportError({ code: 'unknown_error', reason: 'An unknown network error occurred.' });
@@ -33,7 +37,7 @@ export function handleApiError(errorResponse?: { error: ApiError }): never {
 apiClient.use({
   async onResponse({ response }) {
     if (!response.ok) {
-      let data: any;
+      let data: unknown;
       try {
         data = await response.clone().json();
       } catch {
@@ -43,4 +47,3 @@ apiClient.use({
     }
   }
 });
-

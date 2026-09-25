@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { buildFilteredExpenses, Expense } from './expenses';
+import { buildFilteredExpenses, Expense } from './expenseFilterModel';
 
 describe('buildFilteredExpenses', () => {
   it('includes overlapping and open-ended costs for the given year', () => {
