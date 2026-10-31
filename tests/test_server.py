@@ -34,7 +34,7 @@ class ServerLifecycleTests(unittest.TestCase):
         with database.connect() as connection:
             self.assertEqual(
                 connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                1,
+                4,
             )
 
     def test_concurrent_first_starts_preserve_initialized_database_and_writes(self) -> None:
@@ -95,7 +95,7 @@ class ServerLifecycleTests(unittest.TestCase):
         self.assertIn("migrate --database", errors.getvalue())
         self.assertIn("--cutover", errors.getvalue())
 
-    def test_migrated_database_passes_preflight_without_mutation(self) -> None:
+    def test_migrated_database_upgrades_once_then_startup_preserves_it(self) -> None:
         database = self.enterContext(temporary_database(initialized=False))
         create_legacy_fixture(database.path)
         migrate_database(database.path, cutover=True)
@@ -103,7 +103,12 @@ class ServerLifecycleTests(unittest.TestCase):
 
         prepare_database(database.path)
 
-        self.assertEqual(database.path.read_bytes(), before)
+        upgraded = database.path.read_bytes()
+        self.assertNotEqual(upgraded, before)
+        with database.connect() as connection:
+            self.assertEqual(connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 4)
+        prepare_database(database.path)
+        self.assertEqual(database.path.read_bytes(), upgraded)
 
     def test_unknown_unversioned_schema_is_rejected_without_mutation(self) -> None:
         database = self.enterContext(temporary_database(initialized=False))

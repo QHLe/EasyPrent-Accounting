@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useAnnualCosts } from './useAnnualCosts';
-import { targetOptions } from '../asset-registry/targetOptions';
-import type { RentalTarget } from '../asset-registry/targetOptions';
+import { targetOptions, type RentalTarget } from '../asset-registry';
 import { UndatedInvoices } from './UndatedInvoices';
 
 export function AnnualCostsView() {
@@ -71,16 +70,13 @@ export function AnnualCostsView() {
         <label>Bezeichnung<input required value={label} onChange={event => setLabel(event.target.value)} /></label>
         <label>Buchungsdatum<input required type="date" value={bookingDate} onChange={event => setBookingDate(event.target.value)} /></label>
         <label>Betrag (EUR)<input required type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label>
-        <label>Umlagefähigkeit<select value={recoverable ? 'yes' : 'no'} onChange={event => {
-          setRecoverable(event.target.value === 'yes');
-          if (event.target.value === 'no') setExpenseId('');
-        }}>
+        <label>Umlagefähigkeit<select value={recoverable ? 'yes' : 'no'} onChange={event => setRecoverable(event.target.value === 'yes')}>
           <option value="no">Nicht umlagefähig</option><option value="yes">Umlagefähig</option>
         </select></label>
-        {recoverable && <label>NK-Kostenposition (optional)<select value={expenseId} onChange={event => setExpenseId(event.target.value)}>
+        <label>NK-Kostenposition (optional)<select value={expenseId} onChange={event => setExpenseId(event.target.value)}>
           <option value="">Keine Zuordnung</option>
           {nkExpenses.map(expense => <option key={expense.id} value={expense.id}>{expense.label} (#{expense.id})</option>)}
-        </select></label>}
+        </select></label>
       </div>
       {formError && <p role="alert" className="message error">{formError}</p>}
       <div className="actions"><button className="button" disabled={saving} type="submit">Speichern</button>

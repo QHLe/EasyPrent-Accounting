@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../api/client';
 import type { components } from '../../api/schema';
-import type { RentalTarget } from '../asset-registry/targetOptions';
+import type { RentalTarget } from '../asset-registry';
 
 type Assets = components['schemas']['AssetListResponse'];
 type Overview = components['schemas']['YearlyCostsResponse'];

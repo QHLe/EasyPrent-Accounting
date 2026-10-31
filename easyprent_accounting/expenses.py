@@ -425,6 +425,12 @@ def update_expense(connection: sqlite3.Connection, expense_id: int, payload: dic
         raise ValueError("archived expenses cannot be edited")
 
     normalized_payload = _normalize_expense_payload(connection, payload)
+    if normalized_payload["charge_type"] == "one_time":
+        booking_count = connection.execute(
+            "SELECT COUNT(*) FROM cost_bookings WHERE expense_id = ?", (expense_id,),
+        ).fetchone()[0]
+        if booking_count > 1:
+            raise ValueError("a cost rule with multiple invoices cannot become a one-time position")
     connection.execute(
         """
         UPDATE expense_items

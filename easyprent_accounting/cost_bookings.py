@@ -35,8 +35,6 @@ class CostBookings:
             ).fetchone()
             if expense is None:
                 raise ValueError("NK cost position not found")
-            if not payload["is_recoverable"]:
-                raise ValueError("only recoverable invoices can refer to NK cost positions")
             if expense["charge_type"] == "one_time" and self.connection.execute(
                 "SELECT id FROM cost_bookings WHERE expense_id = ? AND id != ?",
                 (expense_id, booking_id or 0),

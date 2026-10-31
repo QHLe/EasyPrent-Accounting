@@ -13,6 +13,7 @@ from decimal import Decimal
 from typing import Annotated, Self
 
 from pydantic import BaseModel, ConfigDict, Field, field_serializer, field_validator, model_validator
+from .asset_registry import ObjectType
 
 
 class HttpModel(BaseModel):
@@ -86,3 +87,17 @@ class ErrorResponse(HttpModel):
     """The common HTTP error envelope."""
 
     error: ErrorDetail
+
+
+class ScheduleRow(HttpModel):
+    """Depreciation projection shared by schedule and yearly-cost responses."""
+
+    id: int
+    object_type: ObjectType
+    object_id: int
+    asset_name: str
+    placed_in_service: datetime.date
+    depreciable_basis: Decimal
+    useful_life_years: int
+    months_in_year: int
+    yearly_depreciation: Decimal

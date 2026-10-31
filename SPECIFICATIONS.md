@@ -594,7 +594,7 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   Bestandsdaten und bisherigen NK-Verträge bleiben erhalten.
 
 - `REQ-COST-008`
-  Eine umlagefähige Kostenbuchung muss optional einer bestehenden
+  Eine Kostenbuchung muss optional einer bestehenden
   NK-Kostenposition zugeordnet und diese Zuordnung nachträglich bearbeitet werden
   können. Mehrere tatsächliche Rechnungen dürfen derselben wiederkehrenden Regel
   zugeordnet sein. Dieselbe einmalige Bestandsrechnung und ihre zugeordnete

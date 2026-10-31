@@ -33,7 +33,7 @@ class TestSupportTests(unittest.TestCase):
         self.assertGreater(property_count, 0)
         self.assertEqual(
             connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-            1,
+            4,
         )
         self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -48,7 +48,7 @@ class TestSupportTests(unittest.TestCase):
                 property_count = connection.execute("SELECT COUNT(*) FROM properties").fetchone()[0]
                 self.assertEqual(
                     connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                    1,
+                    4,
                 )
             finally:
                 connection.close()
@@ -86,7 +86,7 @@ class TestSupportTests(unittest.TestCase):
                 asgi_test_client(database)
             self.assertEqual(database.path.read_bytes(), before)
 
-    def test_running_asgi_server_serves_health_and_creates_v1_database(self) -> None:
+    def test_running_asgi_server_serves_health_and_creates_current_database(self) -> None:
         with temporary_database(initialized=False) as database:
             with mock.patch.dict(os.environ, {"EASYPRENT_DB_PATH": str(database.path)}):
                 with running_server("127.0.0.1", 0) as server:
@@ -98,5 +98,5 @@ class TestSupportTests(unittest.TestCase):
             with database.connect() as connection:
                 self.assertEqual(
                     connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                    1,
+                    4,
                 )

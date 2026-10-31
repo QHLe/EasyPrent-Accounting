@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 import { ExpensesView } from '../expenses';
 import { MeteringView } from '../metering';
-import { AnnualCostsView } from '../annual-costs/AnnualCostsView';
+import { AnnualCostsView } from '../annual-costs';
 
 type CostTab = 'expenses' | 'metering' | 'annual-costs';
 

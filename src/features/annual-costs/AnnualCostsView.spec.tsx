@@ -94,7 +94,7 @@ describe('AnnualCostsView', () => {
     expect(container.textContent).toContain('Einbauküche');
   });
 
-  it('allows a recoverable invoice to reference an existing NK position', async () => {
+  it.each([true, false])('allows a booking (recoverable=%s) to reference an existing NK position', async isRecoverable => {
     await act(async () => { root.render(<AnnualCostsView />); });
     await act(async () => {
       Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Kostenbuchung erfassen')?.click();
@@ -105,7 +105,7 @@ describe('AnnualCostsView', () => {
       fill(field('Betrag'), '1000.00');
       const recoverable = Array.from(container.querySelectorAll('label')).find(item => item.textContent?.startsWith('Umlagefähigkeit'))?.querySelector('select');
       if (!recoverable) throw new Error('Missing recoverability field');
-      recoverable.value = 'yes';
+      recoverable.value = isRecoverable ? 'yes' : 'no';
       recoverable.dispatchEvent(new Event('change', { bubbles: true }));
     });
     act(() => {
@@ -117,7 +117,7 @@ describe('AnnualCostsView', () => {
     await act(async () => {
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
-    expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: true, expense_id: 9 });
+    expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: isRecoverable, expense_id: 9 });
   });
   it('selects a subordinate object and records a booking directly on it', async () => {
     await act(async () => { root.render(<AnnualCostsView />); });

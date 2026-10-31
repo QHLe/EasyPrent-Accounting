@@ -2,7 +2,7 @@ import { useState, type FormEvent } from 'react';
 import type { components } from '../../api/schema';
 import { useGlobalMessages } from '../../app/AppShell';
 import { useDepreciation } from './useDepreciation';
-import { targetOptions } from '../asset-registry/targetOptions';
+import { targetOptions } from '../asset-registry';
 
 type AssetWrite = components['schemas']['AssetWrite'];
 

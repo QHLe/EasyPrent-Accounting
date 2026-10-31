@@ -137,7 +137,7 @@ class CostBookingHttpTests(unittest.TestCase):
         updated = self.client.put(f"/api/v1/cost-bookings/{created['id']}", json=payload | {"expense_id": invoice["id"]})
         self.assertEqual(updated.status_code, 200, updated.text)
         self.assertEqual(self.overview(2034)["recoverable_total"], "120.00")
-        for changes in ({"expense_id": 999999}, {"expense_id": invoice["id"], "is_recoverable": False}):
+        for changes in ({"expense_id": 999999},):
             rejected = self.client.put(f"/api/v1/cost-bookings/{created['id']}", json=payload | changes)
             self.assertEqual(rejected.status_code, 422, rejected.text)
         self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
@@ -145,7 +145,8 @@ class CostBookingHttpTests(unittest.TestCase):
         duplicate = self.client.post("/api/v1/cost-bookings", json=payload | {"expense_id": invoice["id"]})
         self.assertEqual(duplicate.status_code, 422, duplicate.text)
         backup = self.client.get("/api/v1/settings/export").json()
-        backup["tables"]["cost_bookings"][0]["is_recoverable"] = 0
+        backup["tables"]["cost_bookings"].append(backup["tables"]["cost_bookings"][0] | {"id": 999})
+        backup["row_count"] += 1
         imported = self.client.post("/api/v1/settings/import", json=backup)
         self.assertEqual(imported.status_code, 422, imported.text)
         self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
@@ -199,6 +200,40 @@ class CostBookingHttpTests(unittest.TestCase):
         restored = self.client.post("/api/v1/settings/import", json=backup)
         self.assertEqual(restored.status_code, 200, restored.text)
         self.assertEqual(self.overview(2037)["recoverable_total"], "123.00")
+
+    def test_rule_with_multiple_invoices_cannot_be_changed_to_one_time(self) -> None:
+        payload = {"object_type": "property", "object_id": 1, "expense_category": "Verwaltung",
+                   "amount": "100.00", "allocation_method": "area", "charge_type": "monthly", "period_start": "2038-01-01"}
+        rule = self.client.post("/api/v1/expenses", json=payload).json()
+        for month in (1, 2):
+            created = self.client.post("/api/v1/cost-bookings", json=self.booking(
+                amount="100.00", booking_date=f"2038-{month:02}-01", is_recoverable=True, expense_id=rule["id"],
+            ))
+            self.assertEqual(created.status_code, 201, created.text)
+        changed = self.client.put(f"/api/v1/expenses/{rule['id']}", json=payload | {
+            "charge_type": "one_time", "booking_date": "2038-01-15", "period_end": "2038-12-31",
+        })
+        self.assertEqual(changed.status_code, 422, changed.text)
+        listed = next(row for row in self.client.get("/api/v1/expenses").json()["expenses"] if row["id"] == rule["id"])
+        self.assertEqual(listed["charge_type"], "monthly")
+        backup = self.client.get("/api/v1/settings/export").json()
+        restored = self.client.post("/api/v1/settings/import", json=backup)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual(self.overview(2038)["recoverable_total"], "200.00")
+
+    def test_nonrecoverable_booking_can_reference_a_rule_without_changing_nk_costs(self) -> None:
+        rule = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1, "expense_category": "Verwaltung",
+            "amount": "100.00", "allocation_method": "area", "charge_type": "monthly", "period_start": "2038-01-01",
+        }).json()
+        period = {"property_id": 1, "period_start": "2038-01-01", "period_end": "2038-12-31"}
+        before = self.client.get("/api/v1/settlements", params=period).json()
+        created = self.client.post("/api/v1/cost-bookings", json=self.booking(
+            amount="50.00", booking_date="2038-01-15", is_recoverable=False, expense_id=rule["id"],
+        ))
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(self.overview(2038)["non_recoverable_total"], "50.00")
+        self.assertEqual(self.client.get("/api/v1/settlements", params=period).json(), before)
 
     def test_cost_rules_are_not_offered_as_undated_invoices(self) -> None:
         rule = self.client.post("/api/v1/expenses", json={

@@ -14,6 +14,7 @@ PACKAGE = ROOT / "easyprent_accounting"
 FRONTEND = ROOT / "src"
 DOMAIN_MODULES = {
     "asset_registry",
+    "cost_bookings",
     "dashboard",
     "depreciation",
     "expense_pricer",

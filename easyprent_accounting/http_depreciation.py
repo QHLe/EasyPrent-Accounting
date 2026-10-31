@@ -9,7 +9,7 @@ from pydantic import Field
 
 from .depreciation import Depreciation
 from .http_db import ReadConnection, WriteConnection
-from .http_models import HttpModel
+from .http_models import HttpModel, ScheduleRow
 from .asset_registry import ObjectType
 
 
@@ -35,17 +35,6 @@ class AssetResponse(AssetWrite):
     object_type: ObjectType
     object_id: int
 
-
-class ScheduleRow(HttpModel):
-    id: int
-    object_type: ObjectType
-    object_id: int
-    asset_name: str
-    placed_in_service: date
-    depreciable_basis: Decimal
-    useful_life_years: int
-    months_in_year: int
-    yearly_depreciation: Decimal
 
 class ScheduleResponse(HttpModel):
     year: int

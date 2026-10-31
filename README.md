@@ -83,7 +83,7 @@ umlagefähige Rechnungen. Kostenregeln allein gelten nicht als Buchungen.
 Die NK-Abrechnung verwendet weiterhin ihre bisherigen Kosteneinträge; eine neue
 Kostenbuchung erzeugt keinen zusätzlichen NK-Posten.
 
-Umlagefähige Buchungen können einer vorhandenen **NK-Kostenposition** zugeordnet
+Kostenbuchungen können einer vorhandenen **NK-Kostenposition** zugeordnet
 werden. Die Zuordnung lässt sich über „Buchung bearbeiten“ ergänzen oder ändern.
 Mehrere Monatsrechnungen können dieselbe Kostenregel referenzieren. Eine bereits
 vorhandene einmalige Rechnung wird zusammen mit ihrer zugeordneten Buchung in
@@ -181,3 +181,6 @@ Der Qualitätslauf benötigt Python, Node.js und npm; er installiert die
 Node-Abhängigkeiten reproduzierbar mit `npm ci --ignore-scripts`, prüft
 TypeScript, Vitest und den Vite-Build, gleicht generierte API-Typen ab und
 führt die Python-Tests aus. Der installierte Server benötigt Node.js nicht.
+
+Für die vorhandenen Browserprüfungen muss bei installiertem Playwright einmalig
+Chromium bereitgestellt werden: `python3 -m playwright install chromium --only-shell`.

@@ -2207,7 +2207,10 @@ export interface components {
             /** Total */
             total: string;
         };
-        /** ScheduleRow */
+        /**
+         * ScheduleRow
+         * @description Depreciation projection shared by schedule and yearly-cost responses.
+         */
         ScheduleRow: {
             /** Id */
             id: number;

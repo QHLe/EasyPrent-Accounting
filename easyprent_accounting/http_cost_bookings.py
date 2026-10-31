@@ -8,8 +8,7 @@ from pydantic import Field, StrictBool
 
 from .cost_bookings import CostBookings
 from .http_db import ReadConnection, WriteConnection
-from .http_models import HttpModel, MoneyModel
-from .http_depreciation import ScheduleRow
+from .http_models import HttpModel, MoneyModel, ScheduleRow
 from .asset_registry import ObjectType
 
 

@@ -7196,7 +7196,8 @@
           "months_in_year",
           "yearly_depreciation"
         ],
-        "title": "ScheduleRow"
+        "title": "ScheduleRow",
+        "description": "Depreciation projection shared by schedule and yearly-cost responses."
       },
       "SettlementLeaseResponse": {
         "properties": {

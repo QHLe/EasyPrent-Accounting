@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import type { components } from '../../api/schema';
-import type { TargetOption } from '../asset-registry/targetOptions';
+import type { TargetOption } from '../asset-registry';
 
 type UndatedInvoice = components['schemas']['UndatedCostPosition'];
 
