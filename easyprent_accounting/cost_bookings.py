@@ -15,8 +15,6 @@ class CostBookings:
         self.connection = connection
 
     def _require_target(self, object_type: str, object_id: int) -> None:
-        if object_type != "property":
-            raise ValueError("object_type must be property")
         if AssetRegistry(self.connection).resolve_target(object_type, object_id) is None:
             raise ValueError("target object not found")
 
@@ -86,10 +84,10 @@ class CostBookings:
             self._normalize(booking, booking["id"])
 
     def for_year(self, year: int, object_type: str, object_id: int) -> dict:
-        self._require_target(object_type, object_id)
+        scope = AssetRegistry(self.connection).target_scope(object_type, object_id)
         positions = []
         for row in self.list_bookings():
-            if (row["object_type"], row["object_id"]) == (object_type, object_id):
+            if (row["object_type"], row["object_id"]) in scope:
                 positions.append({key: value for key, value in row.items() if key != "id"}
                                  | {"source": "booking", "source_id": row["id"]})
         for row in self.connection.execute(
@@ -97,8 +95,10 @@ class CostBookings:
                FROM expense_items WHERE charge_type = 'one_time'
                AND booking_date IS NOT NULL AND is_archived = 0
                AND NOT EXISTS (SELECT 1 FROM cost_bookings WHERE expense_id = expense_items.id)
-               AND object_type = ? AND object_id = ?""", (object_type, object_id),
+               """,
         ):
+            if (row["object_type"], row["object_id"]) not in scope:
+                continue
             positions.append(dict(row) | {"source": "expense", "source_id": row["id"],
                                           "is_recoverable": True})
             del positions[-1]["id"]

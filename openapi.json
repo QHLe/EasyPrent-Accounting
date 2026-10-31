@@ -489,7 +489,12 @@
             "in": "query",
             "required": true,
             "schema": {
-              "const": "property",
+              "enum": [
+                "property",
+                "building",
+                "unit",
+                "room"
+              ],
               "type": "string",
               "title": "Object Type"
             }
@@ -3803,7 +3808,12 @@
           },
           "object_type": {
             "type": "string",
-            "const": "property",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
             "title": "Object Type"
           },
           "object_id": {
@@ -4507,7 +4517,12 @@
           },
           "object_type": {
             "type": "string",
-            "const": "property",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
             "title": "Object Type"
           },
           "object_id": {
@@ -4567,7 +4582,12 @@
           },
           "object_type": {
             "type": "string",
-            "const": "property",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
             "title": "Object Type"
           },
           "object_id": {
@@ -8044,7 +8064,12 @@
           },
           "object_type": {
             "type": "string",
-            "const": "property",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
             "title": "Object Type"
           },
           "object_id": {

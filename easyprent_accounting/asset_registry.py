@@ -92,6 +92,7 @@ OBJECT_LIFECYCLE = {
             {"table": "units", "foreign_key": "building_id", "label": "units"},
             {"query": _meter_dependency_query("building"), "label": "meters"},
             {"query": _expense_dependency_query("building"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'building' AND object_id = ?", "label": "cost_bookings"},
         ],
     },
     "units": {
@@ -102,6 +103,7 @@ OBJECT_LIFECYCLE = {
             {"table": "leases", "foreign_key": "unit_id", "label": "leases"},
             {"query": _meter_dependency_query("unit"), "label": "meters"},
             {"query": _expense_dependency_query("unit"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'unit' AND object_id = ?", "label": "cost_bookings"},
         ],
     },
     "rooms": {
@@ -110,6 +112,7 @@ OBJECT_LIFECYCLE = {
         "dependencies": [
             {"query": _meter_dependency_query("room"), "label": "meters"},
             {"query": _expense_dependency_query("room"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'room' AND object_id = ?", "label": "cost_bookings"},
         ],
     },
 }
@@ -215,6 +218,28 @@ class AssetRegistry:
         return AssetTarget(
             property_id=None if row["property_id"] is None else int(row["property_id"]),
         )
+
+    def target_scope(self, object_type: str, object_id: int) -> set[tuple[str, int]]:
+        """Return one existing rental object and its actual descendants."""
+        if self.resolve_target(object_type, object_id) is None:
+            raise ValueError("target object not found")
+        return {
+            (row["object_type"], row["object_id"])
+            for row in self.connection.execute(
+                """WITH RECURSIVE
+                   children(parent_type, parent_id, object_type, object_id) AS (
+                       SELECT 'property', property_id, 'building', id FROM buildings
+                       UNION ALL SELECT 'building', building_id, 'unit', id FROM units
+                       UNION ALL SELECT 'unit', unit_id, 'room', id FROM rooms
+                   ),
+                   scope(object_type, object_id) AS (
+                       SELECT ?, ?
+                       UNION ALL
+                       SELECT c.object_type, c.object_id FROM children c
+                       JOIN scope s ON c.parent_type = s.object_type AND c.parent_id = s.object_id
+                   ) SELECT object_type, object_id FROM scope""", (object_type, object_id),
+            )
+        }
 
     def list_assets(self) -> dict[str, list[dict]]:
         """Return asset rows and their display relationships for the overview."""

@@ -566,12 +566,13 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
 
 - `REQ-COST-001`
   Tatsächliche Rechnungen müssen mit Buchungsdatum, Bezeichnung, EUR-Gesamtbetrag
-  und direkter Anlagenzuordnung manuell als Kostenbuchung erfassbar sein.
+  und direkter Zuordnung zu einer Anlage, einem Gebäude, einer Wohnung oder
+  einem Zimmer manuell als Kostenbuchung erfassbar sein.
 - `REQ-COST-002`
   Jede Kostenbuchung muss vollständig umlagefähig oder vollständig nicht
   umlagefähig sein. Eine anteilige Aufteilung ist im ersten Schritt ausgeschlossen.
 - `REQ-COST-003`
-  Die Jahreskostenübersicht muss Jahr und Anlage auswählbar machen und eine
+  Die Jahreskostenübersicht muss Jahr und Zielobjekt auswählbar machen und eine
   Rechnung vollständig dem Kalenderjahr ihres Buchungsdatums zuordnen,
   unabhängig von ihrem Leistungszeitraum.
 - `REQ-COST-004`
@@ -601,6 +602,13 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   Leistungszeiträume bleiben unverändert. Zuordnungen müssen Sicherung und
   Wiederherstellung überstehen, und referenzierte NK-Kostenpositionen dürfen
   nicht gelöscht werden.
+
+- `REQ-COST-009`
+  Die Objektauswahl muss Anlage, Gebäude, Wohnung und Zimmer unterstützen. Eine
+  Auswertung umfasst genau die direkt zugeordneten Kosten und die der über
+  gespeicherte Beziehungen verbundenen Unterobjekte; jede Position zählt einmal.
+  Kosten übergeordneter Objekte und Geschwisterobjekte werden nicht zugeschlagen.
+  Neue Buchungen und datierte Bestandsrechnungen folgen derselben Hierarchie.
 
 ### Abnahme Jahreskosten
 

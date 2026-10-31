@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
 import { apiClient } from '../../api/client';
 import type { components } from '../../api/schema';
+import type { RentalTarget } from '../asset-registry/targetOptions';
 
 type Assets = components['schemas']['AssetListResponse'];
 type Overview = components['schemas']['YearlyCostsResponse'];
 type BookingWrite = components['schemas']['CostBookingWrite'];
 type Expense = components['schemas']['ExpenseResponse'];
 
-export function useAnnualCosts(year: number, propertyId: number | null) {
+export function useAnnualCosts(year: number, target: RentalTarget | null) {
+  const objectType = target?.object_type;
+  const objectId = target?.object_id;
   const [assets, setAssets] = useState<Assets | null>(null);
   const [nkExpenses, setNkExpenses] = useState<Expense[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
@@ -31,18 +34,18 @@ export function useAnnualCosts(year: number, propertyId: number | null) {
   useEffect(() => {
     let cancelled = false;
     setOverview(null);
-    if (!propertyId || !Number.isInteger(year) || year < 1900 || year > 9998) return;
+    if (!objectType || !objectId || !Number.isInteger(year) || year < 1900 || year > 9998) return;
     setLoading(true);
     setError(null);
     void apiClient.GET('/api/v1/yearly-costs', {
-      params: { query: { year, object_type: 'property', object_id: propertyId } },
+      params: { query: { year, object_type: objectType, object_id: objectId } },
     }).then(result => {
       if (!cancelled && result.data) setOverview(result.data);
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
     }).finally(() => { if (!cancelled) setLoading(false); });
     return () => { cancelled = true; };
-  }, [year, propertyId, revision]);
+  }, [year, objectType, objectId, revision]);
 
   const refresh = () => setRevision(value => value + 1);
   const create = async (body: BookingWrite) => {

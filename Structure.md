@@ -33,6 +33,7 @@ Geschäftsregeln bleiben in den Fachmodulen.
 | Zähler und Messwerte | `metering.py` | `src/features/metering/` |
 | Mieter und Mietverträge | `tenancy.py` | `src/features/tenancy/` |
 | Kosten und Preise | `expenses.py`, `expense_pricer.py` | `src/features/expenses/` |
+| Kostenbuchungen und Jahreskosten | `cost_bookings.py` | `src/features/annual-costs/` |
 | Abrechnungen | `settlements.py`, `settlement_runs.py` | `src/features/settlements/` |
 | Verknüpfte Dokumente | `linked_documents.py` | `src/features/linked-documents/` |
 | Einstellungen und Datensicherung | `settings.py` | `src/features/settings/` |
@@ -44,6 +45,13 @@ Die fachlichen Geld- und Abrechnungswerte entstehen im Backend. Das Frontend
 zeigt die typisierten Projektionen an. FastAPI generiert `/openapi.json`;
 `scripts/export_openapi.py` schreibt daraus `openapi.json`, und
 `npm run generate-api` erzeugt `src/api/schema.d.ts`.
+
+Tatsächliche Kostenbuchungen sind von den NK-Kostenpositionen und ihren
+Berechnungsregeln getrennt. Die Jahresübersicht verwendet Buchungsjahre und den
+von der Asset Registry aufgelösten Objektumfang einschließlich Unterobjekten.
+Optionale NK-Referenzen dienen der Zuordnung und erzeugen keine zusätzliche
+Abrechnungsgrundlage. Gemeinsame Kosten übergeordneter Objekte werden nicht
+automatisch auf Unterobjekte verteilt.
 
 ## Datenbank und Auslieferung
 

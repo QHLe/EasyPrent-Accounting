@@ -65,11 +65,17 @@ Typgenerierung.
 ## Jahreskosten nach Buchungsjahr
 
 Unter **Kostenverwaltung → Jahreskosten** werden tatsächliche Rechnungen mit
-Buchungsdatum, Bezeichnung und EUR-Gesamtbetrag manuell einer Anlage zugeordnet.
+Buchungsdatum, Bezeichnung und EUR-Gesamtbetrag manuell einer Anlage, einem
+Gebäude, einer Wohnung oder einem Zimmer zugeordnet.
 Jede Buchung ist vollständig umlagefähig oder vollständig nicht umlagefähig;
 eine Teilaufteilung ist im ersten Schritt nicht vorgesehen. Die Übersicht zeigt
 die beiden Kostenbereiche getrennt für das ausgewählte Buchungsjahr.
 Jahresübergreifende Leistungszeiträume ändern die Zuordnung zum Buchungsjahr nicht.
+
+Die Objektauswahl umfasst alle vier Ebenen. Eine Übersicht summiert direkt
+zugeordnete Kosten und die Kosten ihrer Unterobjekte. Eine Wohnungsübersicht
+enthält damit beispielsweise auch Zimmerkosten; gemeinsame Anlagen- oder
+Gebäudekosten werden nicht automatisch auf die Wohnung verteilt.
 
 Vorhandene einmalige NK-Kosten mit Buchungsdatum zählen als vollständig
 umlagefähige Rechnungen. Kostenregeln allein gelten nicht als Buchungen.

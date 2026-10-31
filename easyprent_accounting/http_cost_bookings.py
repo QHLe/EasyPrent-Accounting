@@ -10,9 +10,11 @@ from .cost_bookings import CostBookings
 from .http_db import ReadConnection, WriteConnection
 from .http_models import HttpModel, MoneyModel
 
+ObjectType = Literal["property", "building", "unit", "room"]
+
 
 class CostBookingWrite(MoneyModel):
-    object_type: Literal["property"]
+    object_type: ObjectType
     object_id: Annotated[int, Field(strict=True, gt=0)]
     label: Annotated[str, Field(min_length=1)]
     booking_date: date
@@ -31,7 +33,7 @@ class AnnualCostPosition(CostBookingWrite):
 
 class YearlyCostsResponse(HttpModel):
     year: int
-    object_type: Literal["property"]
+    object_type: ObjectType
     object_id: int
     recoverable_total: str
     non_recoverable_total: str
@@ -61,7 +63,7 @@ def update_cost_booking(
 @router.get("/api/v1/yearly-costs", response_model=YearlyCostsResponse)
 def yearly_costs(
     year: Annotated[int, Query(ge=1900, le=9998)],
-    object_type: Literal["property"],
+    object_type: ObjectType,
     object_id: Annotated[int, Query(gt=0)],
     connection: ReadConnection,
 ) -> dict:

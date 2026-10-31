@@ -141,6 +141,7 @@ class CostBookingHttpTests(unittest.TestCase):
             rejected = self.client.put(f"/api/v1/cost-bookings/{created['id']}", json=payload | changes)
             self.assertEqual(rejected.status_code, 422, rejected.text)
         self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
+
         duplicate = self.client.post("/api/v1/cost-bookings", json=payload | {"expense_id": invoice["id"]})
         self.assertEqual(duplicate.status_code, 422, duplicate.text)
         backup = self.client.get("/api/v1/settings/export").json()
@@ -148,6 +149,50 @@ class CostBookingHttpTests(unittest.TestCase):
         imported = self.client.post("/api/v1/settings/import", json=backup)
         self.assertEqual(imported.status_code, 422, imported.text)
         self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
+
+    def test_each_object_level_includes_only_itself_and_its_descendants(self) -> None:
+        room = self.client.post("/api/v1/rooms", json={"unit_id": 1, "label": "Arbeitszimmer", "area_sqm": "10"})
+        self.assertEqual(room.status_code, 201, room.text)
+        room_id = room.json()["id"]
+        entries = [("property", 1, "100.00"), ("building", 1, "200.00"),
+                   ("unit", 1, "300.00"), ("room", room_id, "400.00"), ("unit", 2, "500.00")]
+        for object_type, object_id, amount in entries:
+            created = self.client.post("/api/v1/cost-bookings", json=self.booking(
+                object_type=object_type, object_id=object_id, amount=amount,
+            ))
+            self.assertEqual(created.status_code, 201, created.text)
+        expected = [("property", 1, "1500.00", 5), ("building", 1, "1400.00", 4),
+                    ("unit", 1, "700.00", 2), ("room", room_id, "400.00", 1), ("unit", 2, "500.00", 1)]
+        for object_type, object_id, amount, count in expected:
+            with self.subTest(object_type=object_type, object_id=object_id):
+                overview = self.overview(object_type=object_type, object_id=object_id)
+                self.assertEqual(overview["non_recoverable_total"], amount)
+                self.assertEqual(len(overview["positions"]), count)
+        backup = self.client.get("/api/v1/settings/export").json()
+        restored = self.client.post("/api/v1/settings/import", json=backup)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual(self.overview(object_type="unit", object_id=1)["non_recoverable_total"], "700.00")
+
+    def test_unrelated_objects_are_not_included_and_dated_nk_invoices_follow_hierarchy(self) -> None:
+        building = self.client.post("/api/v1/buildings", json={
+            "name": "Haus A", "street": "Lindenweg 12", "city": "Berlin", "postal_code": "10439",
+        })
+        self.assertEqual(building.status_code, 201, building.text)
+        building_id = building.json()["id"]
+        created = self.client.post("/api/v1/cost-bookings", json=self.booking(
+            object_type="building", object_id=building_id, amount="12.34",
+        ))
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(self.overview()["non_recoverable_total"], "0.00")
+        self.assertEqual(self.overview(object_type="building", object_id=building_id)["non_recoverable_total"], "12.34")
+        invoice = self.client.post("/api/v1/expenses", json={
+            "object_type": "unit", "object_id": 1, "expense_category": "Reparatur",
+            "amount": "30.00", "allocation_method": "area", "charge_type": "one_time", "booking_date": "2035-01-15",
+        })
+        self.assertEqual(invoice.status_code, 201, invoice.text)
+        self.assertEqual(self.overview(2035)["recoverable_total"], "30.00")
+        self.assertEqual(self.overview(2035, object_type="unit", object_id=1)["recoverable_total"], "30.00")
+        self.assertEqual(self.overview(2035, object_type="unit", object_id=2)["recoverable_total"], "0.00")
 
 
 if __name__ == "__main__":

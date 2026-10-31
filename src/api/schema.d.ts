@@ -1156,9 +1156,9 @@ export interface components {
             amount: string;
             /**
              * Object Type
-             * @constant
+             * @enum {string}
              */
-            object_type: "property";
+            object_type: "property" | "building" | "unit" | "room";
             /** Object Id */
             object_id: number;
             /** Label */
@@ -1404,9 +1404,9 @@ export interface components {
             amount: string;
             /**
              * Object Type
-             * @constant
+             * @enum {string}
              */
-            object_type: "property";
+            object_type: "property" | "building" | "unit" | "room";
             /** Object Id */
             object_id: number;
             /** Label */
@@ -1429,9 +1429,9 @@ export interface components {
             amount: string;
             /**
              * Object Type
-             * @constant
+             * @enum {string}
              */
-            object_type: "property";
+            object_type: "property" | "building" | "unit" | "room";
             /** Object Id */
             object_id: number;
             /** Label */
@@ -2484,9 +2484,9 @@ export interface components {
             year: number;
             /**
              * Object Type
-             * @constant
+             * @enum {string}
              */
-            object_type: "property";
+            object_type: "property" | "building" | "unit" | "room";
             /** Object Id */
             object_id: number;
             /** Recoverable Total */
@@ -2829,7 +2829,7 @@ export interface operations {
         parameters: {
             query: {
                 year: number;
-                object_type: "property";
+                object_type: "property" | "building" | "unit" | "room";
                 object_id: number;
             };
             header?: never;

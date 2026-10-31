@@ -31,7 +31,9 @@ describe('AnnualCostsView', () => {
       const url = new URL(request.url);
       let data: unknown;
       if (url.pathname === '/api/v1/assets') {
-        data = { organizations: [], properties: [{ id: 1, name: 'Haus A', is_archived: false }], buildings: [], units: [], rooms: [] };
+        data = { organizations: [], properties: [{ id: 1, name: 'Haus A', is_archived: false }],
+          buildings: [{ id: 2, name: 'Gebäude B', property_id: 1 }],
+          units: [{ id: 7, label: 'Wohnung 7', building_id: 2 }], rooms: [{ id: 8, label: 'Zimmer 8', unit_id: 7 }] };
       } else if (url.pathname === '/api/v1/expenses') {
         data = { expenses: [{ id: 9, label: 'Versicherung', charge_type: 'monthly', is_archived: false }], expense_categories: [] };
       } else if (request.method === 'POST') {
@@ -106,5 +108,29 @@ describe('AnnualCostsView', () => {
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: true, expense_id: 9 });
+  });
+  it('selects a subordinate object and records a booking directly on it', async () => {
+    await act(async () => { root.render(<AnnualCostsView />); });
+    await act(async () => {
+      const target = Array.from(container.querySelectorAll('label')).find(item => item.textContent?.startsWith('Zielobjekt'))?.querySelector('select');
+      if (!target) throw new Error('Missing object selection');
+      expect(Array.from(target.options).map(option => option.textContent)).toEqual(expect.arrayContaining([
+        'Anlage: Haus A', 'Gebäude: Gebäude B', 'Wohnung: Wohnung 7', 'Zimmer: Zimmer 8',
+      ]));
+      target.value = 'unit:7';
+      target.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Kostenbuchung erfassen')?.click();
+    });
+    act(() => {
+      fill(field('Bezeichnung'), 'Reparatur');
+      fill(field('Buchungsdatum'), '2026-01-15');
+      fill(field('Betrag'), '1000.00');
+    });
+    await act(async () => {
+      container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(saved).toEqual({ object_type: 'unit', object_id: 7, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false });
   });
 });
