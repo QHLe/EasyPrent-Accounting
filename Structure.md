@@ -53,6 +53,13 @@ Optionale NK-Referenzen dienen der Zuordnung und erzeugen keine zusätzliche
 Abrechnungsgrundlage. Gemeinsame Kosten übergeordneter Objekte werden nicht
 automatisch auf Unterobjekte verteilt.
 
+Die Jahresübersicht konsumiert die vorhandene Abschreibungsberechnung mit
+demselben Objektumfang und einem eigenen Summenbereich. Abschreibungsobjekte
+besitzen eine direkte Zielzuordnung auf allen vier Ebenen. Das bisherige
+`property_id`-Eingabeformat bleibt für Anlagen erhalten; normalisierte Antworten
+enthalten zusätzlich den Zieltyp und die Ziel-ID. Neue Buchungen und
+Abschreibungsobjekte sind in den versionierten Sicherungsverträgen enthalten.
+
 ## Datenbank und Auslieferung
 
 `schema_runner.py` führt nummerierte Schemaänderungen transaktional mit

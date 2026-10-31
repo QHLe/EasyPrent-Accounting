@@ -91,6 +91,7 @@ export function AnnualCostsView() {
     {overview && <>
       <p><strong>Umlagefähige Kosten: {overview.recoverable_total} €</strong></p>
       <p><strong>Nicht umlagefähige Kosten: {overview.non_recoverable_total} €</strong></p>
+      <p><strong>Abschreibungen: {overview.depreciation_total} €</strong></p>
       <div className="settlement-table-scroll"><table className="data-table">
         <thead><tr><th>Buchungsdatum</th><th>Bezeichnung</th><th>Zielobjekt</th><th>Betrag</th><th>Umlagefähigkeit</th><th>Herkunft</th><th>NK-Zuordnung</th><th>Aktion</th></tr></thead>
         <tbody>{overview.positions.map(position => <tr key={`${position.source}:${position.source_id}`}>
@@ -108,6 +109,15 @@ export function AnnualCostsView() {
         </tr>)}</tbody>
       </table></div>
       {!overview.positions.length && <p>Keine Kostenbuchungen für dieses Jahr.</p>}
+      <h3>Abschreibungsjahreswerte</h3>
+      <div className="settlement-table-scroll"><table className="data-table">
+        <thead><tr><th>Abschreibungsobjekt</th><th>Zielobjekt</th><th>AfA-Basis</th><th>Monate</th><th>Jahreswert</th></tr></thead>
+        <tbody>{overview.depreciation_positions.map(position => <tr key={position.id}>
+          <td>{position.asset_name}</td><td>{targets.find(target => target.value === `${position.object_type}:${position.object_id}`)?.label}</td>
+          <td>{position.depreciable_basis} €</td><td>{position.months_in_year}</td><td>{position.yearly_depreciation} €</td>
+        </tr>)}</tbody>
+      </table></div>
+      {!overview.depreciation_positions.length && <p>Keine Abschreibungsobjekte für dieses Zielobjekt.</p>}
       <UndatedInvoices invoices={overview.missing_booking_dates} targets={targets} onComplete={completeDate} />
     </>}
   </section>;

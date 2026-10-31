@@ -4278,8 +4278,30 @@
       "AssetResponse": {
         "properties": {
           "property_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Property Id"
+          },
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
           },
           "asset_name": {
             "type": "string",
@@ -4312,7 +4334,8 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "property_id",
+          "object_type",
+          "object_id",
           "asset_name",
           "acquisition_cost",
           "building_share_percent",
@@ -4325,8 +4348,45 @@
       "AssetWrite": {
         "properties": {
           "property_id": {
-            "type": "integer",
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
             "title": "Property Id"
+          },
+          "object_type": {
+            "anyOf": [
+              {
+                "type": "string",
+                "enum": [
+                  "property",
+                  "building",
+                  "unit",
+                  "room"
+                ]
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Object Id"
           },
           "asset_name": {
             "type": "string",
@@ -4369,7 +4429,6 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
-          "property_id",
           "asset_name",
           "acquisition_cost",
           "building_share_percent",
@@ -7078,6 +7137,24 @@
       },
       "ScheduleRow": {
         "properties": {
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          },
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
           "asset_name": {
             "type": "string",
             "title": "Asset Name"
@@ -7109,6 +7186,9 @@
         "additionalProperties": false,
         "type": "object",
         "required": [
+          "id",
+          "object_type",
+          "object_id",
           "asset_name",
           "placed_in_service",
           "depreciable_basis",
@@ -8244,6 +8324,17 @@
             },
             "type": "array",
             "title": "Missing Booking Dates"
+          },
+          "depreciation_total": {
+            "type": "string",
+            "title": "Depreciation Total"
+          },
+          "depreciation_positions": {
+            "items": {
+              "$ref": "#/components/schemas/ScheduleRow"
+            },
+            "type": "array",
+            "title": "Depreciation Positions"
           }
         },
         "additionalProperties": false,
@@ -8255,7 +8346,9 @@
           "recoverable_total",
           "non_recoverable_total",
           "positions",
-          "missing_booking_dates"
+          "missing_booking_dates",
+          "depreciation_total",
+          "depreciation_positions"
         ],
         "title": "YearlyCostsResponse"
       }

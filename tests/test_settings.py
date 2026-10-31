@@ -493,6 +493,9 @@ class ApplicationImportValidationTests(unittest.TestCase):
         payload = deepcopy(self.payload)
         payload["format_version"] = 1
         payload["tables"].pop("cost_bookings", None)
+        for asset in payload["tables"]["depreciation_assets"]:
+            asset.pop("object_type", None)
+            asset.pop("object_id", None)
         payload["table_count"] = len(payload["tables"])
         payload["tables"]["tenants"][0][
             "gnucash_nk_account_guid"

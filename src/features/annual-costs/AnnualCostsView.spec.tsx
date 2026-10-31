@@ -47,7 +47,8 @@ describe('AnnualCostsView', () => {
         data = { expense_id: 11, booking_date: '2026-02-15' };
       } else {
         data = { year: 2026, object_type: 'property', object_id: 1, recoverable_total: dateCompleted ? '123.00' : '0.00', non_recoverable_total: saved && !dateCompleted ? '1000.00' : '0.00', positions: [],
-          missing_booking_dates: dateCompleted ? [] : [{ expense_id: 11, object_type: 'unit', object_id: 7, label: 'Alte Rechnung', amount: '123.00', period_start: '2025-12-01', period_end: '2026-01-31' }] };
+          missing_booking_dates: dateCompleted ? [] : [{ expense_id: 11, object_type: 'unit', object_id: 7, label: 'Alte Rechnung', amount: '123.00', period_start: '2025-12-01', period_end: '2026-01-31' }],
+          depreciation_total: '600.00', depreciation_positions: [{ id: 3, object_type: 'unit', object_id: 7, asset_name: 'Einbauküche', placed_in_service: '2026-01-01', depreciable_basis: '6000.00', useful_life_years: 10, months_in_year: 12, yearly_depreciation: '600.00' }] };
       }
       return Response.json(data, { status: request.method === 'POST' ? 201 : 200 });
     });
@@ -89,6 +90,8 @@ describe('AnnualCostsView', () => {
     expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false });
     expect(container.textContent).toContain('Nicht umlagefähige Kosten: 1000.00 €');
     expect(container.textContent).toContain('Umlagefähige Kosten: 0.00 €');
+    expect(container.textContent).toContain('Abschreibungen: 600.00 €');
+    expect(container.textContent).toContain('Einbauküche');
   });
 
   it('allows a recoverable invoice to reference an existing NK position', async () => {

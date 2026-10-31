@@ -5,10 +5,12 @@ from __future__ import annotations
 from typing import Annotated
 
 from fastapi import APIRouter, Path
+from pydantic import Field
 
 from .depreciation import Depreciation
 from .http_db import ReadConnection, WriteConnection
 from .http_models import HttpModel
+from .asset_registry import ObjectType
 
 
 PositiveInt = Annotated[int, Path(gt=0)]
@@ -18,7 +20,9 @@ from datetime import date
 from decimal import Decimal
 
 class AssetWrite(HttpModel):
-    property_id: int
+    property_id: Annotated[int, Field(strict=True, gt=0)] | None = None
+    object_type: ObjectType | None = None
+    object_id: Annotated[int, Field(strict=True, gt=0)] | None = None
     asset_name: str
     acquisition_cost: Decimal
     building_share_percent: Decimal
@@ -28,9 +32,14 @@ class AssetWrite(HttpModel):
 
 class AssetResponse(AssetWrite):
     id: int
+    object_type: ObjectType
+    object_id: int
 
 
 class ScheduleRow(HttpModel):
+    id: int
+    object_type: ObjectType
+    object_id: int
     asset_name: str
     placed_in_service: date
     depreciable_basis: Decimal

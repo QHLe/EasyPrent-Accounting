@@ -9,8 +9,8 @@ from pydantic import Field, StrictBool
 from .cost_bookings import CostBookings
 from .http_db import ReadConnection, WriteConnection
 from .http_models import HttpModel, MoneyModel
-
-ObjectType = Literal["property", "building", "unit", "room"]
+from .http_depreciation import ScheduleRow
+from .asset_registry import ObjectType
 
 
 class CostBookingWrite(MoneyModel):
@@ -56,6 +56,8 @@ class YearlyCostsResponse(HttpModel):
     non_recoverable_total: str
     positions: list[AnnualCostPosition]
     missing_booking_dates: list[UndatedCostPosition]
+    depreciation_total: str
+    depreciation_positions: list[ScheduleRow]
 
 
 router = APIRouter(tags=["Cost bookings"])

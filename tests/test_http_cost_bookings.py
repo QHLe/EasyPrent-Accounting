@@ -68,7 +68,7 @@ class CostBookingHttpTests(unittest.TestCase):
         exported = self.client.get("/api/v1/settings/export")
         self.assertEqual(exported.status_code, 200, exported.text)
         backup = exported.json()
-        self.assertEqual(backup["format_version"], 4)
+        self.assertEqual(backup["format_version"], 5)
         self.assertEqual(len(backup["tables"]["cost_bookings"]), 1)
         self.client.post("/api/v1/cost-bookings", json=self.booking(label="Später"))
         restored = self.client.post("/api/v1/settings/import", json=backup)

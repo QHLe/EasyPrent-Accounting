@@ -1312,7 +1312,14 @@ export interface components {
         /** AssetResponse */
         AssetResponse: {
             /** Property Id */
-            property_id: number;
+            property_id?: number | null;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "property" | "building" | "unit" | "room";
+            /** Object Id */
+            object_id: number;
             /** Asset Name */
             asset_name: string;
             /** Acquisition Cost */
@@ -1332,7 +1339,11 @@ export interface components {
         /** AssetWrite */
         AssetWrite: {
             /** Property Id */
-            property_id: number;
+            property_id?: number | null;
+            /** Object Type */
+            object_type?: ("property" | "building" | "unit" | "room") | null;
+            /** Object Id */
+            object_id?: number | null;
             /** Asset Name */
             asset_name: string;
             /** Acquisition Cost */
@@ -2198,6 +2209,15 @@ export interface components {
         };
         /** ScheduleRow */
         ScheduleRow: {
+            /** Id */
+            id: number;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "property" | "building" | "unit" | "room";
+            /** Object Id */
+            object_id: number;
             /** Asset Name */
             asset_name: string;
             /**
@@ -2555,6 +2575,10 @@ export interface components {
             positions: components["schemas"]["AnnualCostPosition"][];
             /** Missing Booking Dates */
             missing_booking_dates: components["schemas"]["UndatedCostPosition"][];
+            /** Depreciation Total */
+            depreciation_total: string;
+            /** Depreciation Positions */
+            depreciation_positions: components["schemas"]["ScheduleRow"][];
         };
     };
     responses: never;

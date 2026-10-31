@@ -121,10 +121,10 @@ class DepreciationTests(unittest.TestCase):
             """
             INSERT INTO depreciation_assets (
                 property_id, asset_name, acquisition_cost, building_share_percent,
-                useful_life_years, placed_in_service, method
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                useful_life_years, placed_in_service, method, object_type, object_id
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, 'property', ?)
             """,
-            (self.property_id, "Altbestand", "500000", "80", 40, "2025-07-01", "declining"),
+            (self.property_id, "Altbestand", "500000", "80", 40, "2025-07-01", "declining", self.property_id),
         )
 
         with self.assertRaises(ValueError):

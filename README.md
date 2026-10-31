@@ -69,7 +69,8 @@ Buchungsdatum, Bezeichnung und EUR-Gesamtbetrag manuell einer Anlage, einem
 Gebäude, einer Wohnung oder einem Zimmer zugeordnet.
 Jede Buchung ist vollständig umlagefähig oder vollständig nicht umlagefähig;
 eine Teilaufteilung ist im ersten Schritt nicht vorgesehen. Die Übersicht zeigt
-die beiden Kostenbereiche getrennt für das ausgewählte Buchungsjahr.
+umlagefähige Kosten, nicht umlagefähige Kosten und Abschreibungen getrennt für
+das ausgewählte Buchungsjahr.
 Jahresübergreifende Leistungszeiträume ändern die Zuordnung zum Buchungsjahr nicht.
 
 Die Objektauswahl umfasst alle vier Ebenen. Eine Übersicht summiert direkt
@@ -94,10 +95,17 @@ Einmalige Altkosten ohne Buchungsdatum stehen in einer eigenen Liste
 zählt die Rechnung im entsprechenden Buchungsjahr. Der bisherige
 Leistungszeitraum bleibt erhalten; Kostenregeln stehen nicht in dieser Liste.
 
+Abschreibungsobjekte werden unter **Abschreibungen → AfA-Objekt erfassen** direkt
+einer Anlage, einem Gebäude, einer Wohnung oder einem Zimmer zugeordnet. Die
+Jahreskostenübersicht übernimmt deren automatisch berechnete lineare,
+monatsgenaue Jahreswerte einschließlich der Unterobjekte. Beispielsweise ergeben
+6.000 EUR Abschreibungsbasis über zehn Jahre in einem vollen Jahr 600 EUR AfA.
+Die Anschaffungssumme wird nicht zusätzlich als Jahreskostenposten angelegt.
+
 Die Datenbank wird von einem bekannten versionierten Schema transaktional auf
-Schema 3 erweitert. Portable Sicherungen im Format 4 enthalten Buchungen und
-deren NK-Zuordnungen;
-ältere Sicherungen bleiben importierbar. Die Anforderungen stehen in
+Schema 4 erweitert. Portable Sicherungen im Format 5 enthalten Buchungen,
+NK-Zuordnungen und die direkten Ziele der Abschreibungsobjekte. Ältere
+Sicherungen bleiben importierbar. Die Anforderungen stehen in
 [PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2) und
 [SPECIFICATIONS.md](SPECIFICATIONS.md).
 

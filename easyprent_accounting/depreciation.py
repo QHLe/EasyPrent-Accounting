@@ -8,6 +8,7 @@ from decimal import Decimal, InvalidOperation
 
 from .calculations import parse_date, quantize_money
 from .domain import Money, Percentage
+from .asset_registry import AssetRegistry
 
 
 def _required_decimal(value: object, name: str) -> Decimal:
@@ -40,9 +41,17 @@ class Depreciation:
     def __init__(self, connection: sqlite3.Connection) -> None:
         self.connection = connection
 
-    def create_asset(self, payload: dict) -> dict:
-        if "method" in payload:
-            raise ValueError("depreciation method is not configurable")
+    def _normalize_asset(self, payload: dict) -> dict:
+        object_type, object_id = payload.get("object_type"), payload.get("object_id")
+        if object_type is None and object_id is None:
+            object_type, object_id = "property", payload.get("property_id")
+        if object_type is None or object_id is None:
+            raise ValueError("object_type and object_id must identify one target")
+        if AssetRegistry(self.connection).resolve_target(object_type, object_id) is None:
+            raise ValueError("depreciation target not found")
+        property_id = object_id if object_type == "property" else None
+        if payload.get("property_id") is not None and payload["property_id"] != property_id:
+            raise ValueError("property_id conflicts with the direct target")
         acquisition_cost = Money(
             _required_decimal(payload.get("acquisition_cost"), "acquisition_cost")
         ).amount
@@ -55,44 +64,46 @@ class Depreciation:
         placed_in_service = parse_date(
             _required_string(payload.get("placed_in_service"), "placed_in_service")
         ).isoformat()
-        # The frozen Legacy and v1 schemas require this fixed storage marker.
+        asset_name = _required_string(payload.get("asset_name"), "asset_name").strip()
+        if not asset_name:
+            raise ValueError("asset_name is required")
+        return {"property_id": property_id, "object_type": object_type, "object_id": object_id,
+                "asset_name": asset_name, "acquisition_cost": str(acquisition_cost),
+                "building_share_percent": str(building_share_percent),
+                "useful_life_years": useful_life_years, "placed_in_service": placed_in_service}
+
+    def create_asset(self, payload: dict) -> dict:
+        if "method" in payload:
+            raise ValueError("depreciation method is not configurable")
+        values = self._normalize_asset(payload)
         cursor = self.connection.execute(
             """
             INSERT INTO depreciation_assets (
-                property_id, asset_name, acquisition_cost, building_share_percent,
+                property_id, object_type, object_id, asset_name, acquisition_cost, building_share_percent,
                 useful_life_years, placed_in_service, method
-            ) VALUES (?, ?, ?, ?, ?, ?, 'linear')
+            ) VALUES (:property_id, :object_type, :object_id, :asset_name, :acquisition_cost,
+                      :building_share_percent, :useful_life_years, :placed_in_service, 'linear')
             """,
-            (
-                payload["property_id"],
-                payload["asset_name"],
-                str(acquisition_cost),
-                str(building_share_percent),
-                useful_life_years,
-                placed_in_service,
-            ),
+            values,
         )
-        return {
-            "id": cursor.lastrowid,
-            "property_id": payload["property_id"],
-            "asset_name": payload["asset_name"],
-            "acquisition_cost": str(acquisition_cost),
-            "building_share_percent": str(building_share_percent),
-            "useful_life_years": useful_life_years,
-            "placed_in_service": placed_in_service,
-        }
+        return {"id": cursor.lastrowid, **values}
 
     def list_assets(self) -> list[dict]:
         rows = self.connection.execute(
             """
-            SELECT id, property_id, asset_name, acquisition_cost,
+            SELECT id, property_id, object_type, object_id, asset_name, acquisition_cost,
                    building_share_percent, useful_life_years, placed_in_service
             FROM depreciation_assets ORDER BY id
             """
         ).fetchall()
         return [dict(row) for row in rows]
 
-    def schedule_for_year(self, year: int) -> dict:
+    def validate_assets(self) -> None:
+        """Validate imported direct targets and depreciation inputs together."""
+        for asset in self.list_assets():
+            self._normalize_asset(asset)
+
+    def schedule_for_year(self, year: int, targets: set[tuple[str, int]] | None = None) -> dict:
         unsupported = self.connection.execute(
             "SELECT 1 FROM depreciation_assets WHERE method != 'linear' LIMIT 1"
         ).fetchone()
@@ -101,6 +112,8 @@ class Depreciation:
         rows = []
         total = Decimal("0")
         for asset in self.list_assets():
+            if targets is not None and (asset["object_type"], asset["object_id"]) not in targets:
+                continue
             start_date = parse_date(asset["placed_in_service"])
             useful_life_years = Decimal(str(asset["useful_life_years"]))
             acquisition_cost = Money(Decimal(str(asset["acquisition_cost"]))).amount
@@ -132,6 +145,7 @@ class Depreciation:
             total += yearly_depreciation
             rows.append(
                 {
+                    "id": asset["id"], "object_type": asset["object_type"], "object_id": asset["object_id"],
                     "asset_name": asset["asset_name"],
                     "placed_in_service": asset["placed_in_service"],
                     "depreciable_basis": f"{quantize_money(depreciable_basis):.2f}",

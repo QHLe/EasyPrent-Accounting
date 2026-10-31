@@ -6,8 +6,11 @@ import sqlite3
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from decimal import Decimal
+from typing import Literal
 
 from .domain import Percentage
+
+ObjectType = Literal["property", "building", "unit", "room"]
 
 
 def _parse_decimal(value: object, field_name: str) -> Decimal:
@@ -92,6 +95,7 @@ OBJECT_LIFECYCLE = {
             {"table": "units", "foreign_key": "building_id", "label": "units"},
             {"query": _meter_dependency_query("building"), "label": "meters"},
             {"query": _expense_dependency_query("building"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM depreciation_assets WHERE object_type = 'building' AND object_id = ?", "label": "depreciation_assets"},
             {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'building' AND object_id = ?", "label": "cost_bookings"},
         ],
     },
@@ -103,6 +107,7 @@ OBJECT_LIFECYCLE = {
             {"table": "leases", "foreign_key": "unit_id", "label": "leases"},
             {"query": _meter_dependency_query("unit"), "label": "meters"},
             {"query": _expense_dependency_query("unit"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM depreciation_assets WHERE object_type = 'unit' AND object_id = ?", "label": "depreciation_assets"},
             {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'unit' AND object_id = ?", "label": "cost_bookings"},
         ],
     },
@@ -112,6 +117,7 @@ OBJECT_LIFECYCLE = {
         "dependencies": [
             {"query": _meter_dependency_query("room"), "label": "meters"},
             {"query": _expense_dependency_query("room"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM depreciation_assets WHERE object_type = 'room' AND object_id = ?", "label": "depreciation_assets"},
             {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'room' AND object_id = ?", "label": "cost_bookings"},
         ],
     },

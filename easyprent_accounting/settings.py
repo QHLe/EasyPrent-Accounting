@@ -236,6 +236,9 @@ APPLICATION_EXPORT_CONTRACTS = {
 APPLICATION_EXPORT_CONTRACTS[4] = APPLICATION_EXPORT_CONTRACTS[3] | {
     "cost_bookings": (*APPLICATION_EXPORT_CONTRACTS[3]["cost_bookings"], "expense_id"),
 }
+APPLICATION_EXPORT_CONTRACTS[5] = APPLICATION_EXPORT_CONTRACTS[4] | {
+    "depreciation_assets": (*APPLICATION_EXPORT_COLUMNS["depreciation_assets"], "object_type", "object_id"),
+}
 
 
 def _export_contract(connection: sqlite3.Connection) -> tuple[int, dict[str, tuple[str, ...]]]:
@@ -1088,6 +1091,10 @@ def import_application_data(connection: sqlite3.Connection, payload: object) -> 
     tables_payload = _normalize_import_tables(format_version, tables_payload)
     for table_name in export_columns:
         tables_payload.setdefault(table_name, [])
+    if target_version >= 5 and format_version < 5:
+        for asset in tables_payload["depreciation_assets"]:
+            asset["object_type"] = "property"
+            asset["object_id"] = asset["property_id"]
 
     total_rows = 0
     skipped_legacy_gnucash_payments = 0
@@ -1123,6 +1130,9 @@ def import_application_data(connection: sqlite3.Connection, payload: object) -> 
         if "cost_bookings" in export_columns:
             from .cost_bookings import CostBookings
             CostBookings(connection).validate_bookings()
+        if target_version >= 5:
+            from .depreciation import Depreciation
+            Depreciation(connection).validate_assets()
     except sqlite3.DatabaseError as error:
         raise ValueError("application import could not be applied") from error
 

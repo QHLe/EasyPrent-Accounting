@@ -618,6 +618,17 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   Betrag und NK-Ergebnisse bleiben erhalten. Kostenregeln ohne tatsächliche
   Buchung gehören nicht in die Nachbearbeitungsliste.
 
+- `REQ-COST-011`
+  Die Jahreskostenübersicht muss die vorhandenen automatisch berechneten,
+  linearen und monatsgenauen Abschreibungsjahreswerte als dritten Kostenbereich
+  mit nachvollziehbaren Einzelobjekten anzeigen. Abschreibungsobjekte müssen
+  direkt Anlage, Gebäude, Wohnung oder Zimmer zugeordnet werden können und
+  derselben Hierarchie wie Kostenbuchungen folgen. Die Anschaffungssumme darf
+  nicht zusätzlich als Jahreskostenposten angelegt werden. Bestehende
+  Anlagenzuordnungen und Jahreswerte bleiben bei Migration und beim Import
+  älterer Sicherungen erhalten; neue direkte Zuordnungen überstehen den
+  Sicherungs-Rundlauf.
+
 ### Abnahme Jahreskosten
 
 - `ACC-COST-001`
@@ -626,6 +637,12 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   Beide Umlagefähigkeitsklassen lassen sich getrennt auswerten; Sicherung und
   Wiederherstellung erhalten die Buchungen. HTTP-Verhaltenstests mit temporärer
   Datenbank und gezielte UI-Tests prüfen diesen Ablauf.
+- `ACC-COST-002`
+  Ein Abschreibungsobjekt mit 6.000 EUR Basis, zehn Jahren Nutzungsdauer und
+  Inbetriebnahme am 1. Juli liefert im ersten und letzten Nutzungsjahr 300 EUR
+  sowie in einem vollen Jahr 600 EUR. Die Jahresübersicht zeigt diese Werte
+  getrennt von Buchungen und ordnet sie ohne doppelte Anschaffungskosten dem
+  direkten Ziel und seinen übergeordneten Auswertungen zu.
 
 ## Offene Fachfragen
 

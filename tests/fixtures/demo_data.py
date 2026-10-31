@@ -146,12 +146,17 @@ def _seed_demo_data(connection: sqlite3.Connection, *, legacy_expenses: bool) ->
         (property_id, "Gebäudekörper Haus A", "720000.00", "82.0", 40, "2025-01-01", "linear"),
         (property_id, "Dachanierung 2025", "68000.00", "100.0", 20, "2025-07-01", "linear"),
     ]
+    has_direct_targets = any(row[1] == "object_type" for row in connection.execute("PRAGMA table_info(depreciation_assets)"))
+    target_columns = ", object_type, object_id" if has_direct_targets else ""
+    target_values = ", 'property', ?" if has_direct_targets else ""
+    if has_direct_targets:
+        assets = [(*asset, property_id) for asset in assets]
     connection.executemany(
-        """
+        f"""
         INSERT INTO depreciation_assets (
             property_id, asset_name, acquisition_cost, building_share_percent,
-            useful_life_years, placed_in_service, method
-        ) VALUES (?, ?, ?, ?, ?, ?, ?)
+            useful_life_years, placed_in_service, method{target_columns}
+        ) VALUES (?, ?, ?, ?, ?, ?, ?{target_values})
         """,
         assets,
     )

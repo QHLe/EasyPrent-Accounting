@@ -8,6 +8,7 @@ import sqlite3
 from .asset_registry import AssetRegistry
 from .calculations import quantize_money
 from .domain import Date, Money
+from .depreciation import Depreciation
 
 
 class CostBookings:
@@ -134,7 +135,9 @@ class CostBookings:
                               if row["is_recoverable"] == recoverable), Decimal("0"))
             for recoverable in (True, False)
         }
+        depreciation = Depreciation(self.connection).schedule_for_year(year, scope)
         return {"year": year, "object_type": object_type, "object_id": object_id,
                 "recoverable_total": f"{quantize_money(totals[True]):.2f}",
                 "non_recoverable_total": f"{quantize_money(totals[False]):.2f}",
-                "positions": positions, "missing_booking_dates": missing_booking_dates}
+                "positions": positions, "missing_booking_dates": missing_booking_dates,
+                "depreciation_total": depreciation["total"], "depreciation_positions": depreciation["rows"]}
