@@ -348,8 +348,6 @@ def restore_database(
     from easyprent_accounting.legacy_schema import (
         SUPPORTED_LEGACY_FINGERPRINTS, schema_fingerprint,
     )
-    from easyprent_accounting.schema_v1 import EXPECTED_SCHEMA_FINGERPRINT
-
     backup = Path(backup_path).expanduser().absolute()
     active = Path(active_path).expanduser().absolute()
     if not backup.is_file():
@@ -375,8 +373,13 @@ def restore_database(
 
     with _readonly_connection(backup) as saved:
         _check_integrity(saved)
-        if schema_fingerprint(saved) not in (SUPPORTED_LEGACY_FINGERPRINTS | {EXPECTED_SCHEMA_FINGERPRINT}):
-            raise MigrationFailure("backup schema is neither frozen Legacy nor schema v1")
+        if schema_fingerprint(saved) not in SUPPORTED_LEGACY_FINGERPRINTS:
+            from .runtime_schema import validate_database_schema
+            from .schema_runner import MigrationError
+            try:
+                validate_database_schema(saved)
+            except MigrationError as error:
+                raise MigrationFailure("backup schema is neither frozen Legacy nor a known versioned schema") from error
         if saved.execute("PRAGMA foreign_key_check").fetchone() is not None:
             raise MigrationFailure("Backup foreign key check failed")
         expected_digest = _content_digest(saved)

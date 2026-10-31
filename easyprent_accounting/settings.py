@@ -224,6 +224,24 @@ APPLICATION_EXPORT_COLUMNS: dict[str, tuple[str, ...]] = {
 
 APP_DATA_EXPORT_TABLES = tuple(APPLICATION_EXPORT_COLUMNS)
 
+APPLICATION_EXPORT_CONTRACTS = {
+    2: APPLICATION_EXPORT_COLUMNS,
+    3: APPLICATION_EXPORT_COLUMNS | {
+        "cost_bookings": (
+            "id", "object_type", "object_id", "label", "booking_date", "amount",
+            "is_recoverable",
+        ),
+    },
+}
+
+
+def _export_contract(connection: sqlite3.Connection) -> tuple[int, dict[str, tuple[str, ...]]]:
+    for version, columns in reversed(APPLICATION_EXPORT_CONTRACTS.items()):
+        if all(set(names).issubset(_table_column_names(connection, table))
+               for table, names in columns.items()):
+            return version, columns
+    raise ValueError("database does not match a supported export contract")
+
 DOCUMENT_EXPORT_TABLES = {
     "expense_documents",
     "tenant_documents",
@@ -602,9 +620,8 @@ def _decode_application_import_value(value: object) -> object:
 
 
 def _export_application_table_rows(
-    connection: sqlite3.Connection, table_name: str
+    connection: sqlite3.Connection, table_name: str, columns: tuple[str, ...]
 ) -> list[dict[str, Any]]:
-    columns = APPLICATION_EXPORT_COLUMNS[table_name]
     missing_columns = set(columns) - set(_table_column_names(connection, table_name))
     if missing_columns:
         missing = ", ".join(sorted(missing_columns))
@@ -652,9 +669,10 @@ def export_application_data(connection: sqlite3.Connection) -> ApplicationExport
         exported_at = datetime.now(UTC).replace(microsecond=0).isoformat()
         tables: dict[str, list[dict]] = {}
         total_rows = 0
+        format_version, export_columns = _export_contract(connection)
 
-        for table_name in APP_DATA_EXPORT_TABLES:
-            exported_rows = _export_application_table_rows(connection, table_name)
+        for table_name, columns in export_columns.items():
+            exported_rows = _export_application_table_rows(connection, table_name, columns)
             tables[table_name] = exported_rows
             total_rows += len(exported_rows)
 
@@ -662,9 +680,9 @@ def export_application_data(connection: sqlite3.Connection) -> ApplicationExport
         _assign_export_payment_leases(connection, tables)
 
         return {
-            "format_version": APPLICATION_EXPORT_FORMAT_VERSION,
+            "format_version": format_version,
             "exported_at": exported_at,
-            "table_count": len(APP_DATA_EXPORT_TABLES),
+            "table_count": len(export_columns),
             "row_count": total_rows,
             "tables": tables,
         }
@@ -729,7 +747,7 @@ def _format_import_columns(
             FORMAT_V1_REQUIRED_COLUMNS[table_name],
             FORMAT_V1_ALLOWED_COLUMNS[table_name],
         )
-    columns = set(APPLICATION_EXPORT_COLUMNS[table_name])
+    columns = set(APPLICATION_EXPORT_CONTRACTS[format_version][table_name])
     return columns, columns
 
 
@@ -760,7 +778,7 @@ def _validate_import_payload(
     if isinstance(raw_format_version, bool) or not isinstance(raw_format_version, int):
         raise ValueError("format_version must be an integer")
     format_version = raw_format_version
-    if format_version not in (1, APPLICATION_EXPORT_FORMAT_VERSION):
+    if format_version not in (1, *APPLICATION_EXPORT_CONTRACTS):
         raise ValueError("unsupported import format_version")
 
     tables_payload = payload.get("tables")
@@ -768,7 +786,8 @@ def _validate_import_payload(
         raise ValueError("tables is required")
 
     supplied_tables = set(tables_payload)
-    allowed_tables = set(APP_DATA_EXPORT_TABLES)
+    export_columns = APPLICATION_EXPORT_CONTRACTS.get(format_version, APPLICATION_EXPORT_COLUMNS)
+    allowed_tables = set(export_columns)
     required_tables = (
         set(FORMAT_V1_REQUIRED_TABLES)
         if format_version == 1
@@ -786,7 +805,7 @@ def _validate_import_payload(
         raise ValueError(f"tables has invalid entries: {'; '.join(details)}")
 
     validated_tables: dict[str, list[dict[str, Any]]] = {}
-    for table_name in APP_DATA_EXPORT_TABLES:
+    for table_name in export_columns:
         table_rows = tables_payload.get(table_name, [])
         if not isinstance(table_rows, list):
             raise ValueError(f"tables.{table_name} must be a list")
@@ -821,7 +840,7 @@ def _validate_import_payload(
                     )
                 validated_row[str(column_name)] = value
             if (
-                format_version == APPLICATION_EXPORT_FORMAT_VERSION
+                format_version >= 2
                 and table_name == "gnucash_payments"
                 and not validated_row["lease_id"]
             ):
@@ -835,6 +854,16 @@ def _validate_import_payload(
                 raise ValueError(
                     f"tables.depreciation_assets[{row_index}].method must be linear"
                 )
+            if table_name == "cost_bookings":
+                from decimal import Decimal
+                from .domain import Date, Money
+
+                Date.from_isoformat(validated_row["booking_date"])
+                Money(Decimal(str(validated_row["amount"])))
+                if type(validated_row["is_recoverable"]) is not int or validated_row["is_recoverable"] not in (0, 1):
+                    raise ValueError("cost booking is_recoverable must be 0 or 1")
+                if not str(validated_row["label"] or "").strip():
+                    raise ValueError("cost booking label is required")
             validated_rows.append(validated_row)
         validated_tables[table_name] = validated_rows
 
@@ -850,7 +879,7 @@ def _normalize_import_tables(
     format_version: int,
     tables_payload: dict[str, list[dict[str, Any]]],
 ) -> dict[str, list[dict[str, Any]]]:
-    if format_version == APPLICATION_EXPORT_FORMAT_VERSION:
+    if format_version != 1:
         return tables_payload
 
     normalized_tables: dict[str, list[dict[str, Any]]] = {}
@@ -870,10 +899,10 @@ def _normalize_import_tables(
 
 
 def _target_insert_columns(
-    connection: sqlite3.Connection,
+    connection: sqlite3.Connection, export_contract: dict[str, tuple[str, ...]],
 ) -> dict[str, tuple[str, ...]]:
     insert_columns: dict[str, tuple[str, ...]] = {}
-    for table_name, export_columns in APPLICATION_EXPORT_COLUMNS.items():
+    for table_name, export_columns in export_contract.items():
         physical_columns = set(_table_column_names(connection, table_name))
         missing_columns = set(export_columns) - physical_columns
         if missing_columns:
@@ -1043,7 +1072,10 @@ def _migrate_legacy_import_gnucash_accounts(
 
 def import_application_data(connection: sqlite3.Connection, payload: object) -> dict:
     format_version, tables_payload = _validate_import_payload(payload)
-    insert_columns = _target_insert_columns(connection)
+    target_version, export_columns = _export_contract(connection)
+    if format_version > target_version:
+        raise ValueError("import requires a newer database schema")
+    insert_columns = _target_insert_columns(connection, export_columns)
 
     migrated_legacy_gnucash_accounts = 0
     if format_version == 1:
@@ -1051,21 +1083,23 @@ def import_application_data(connection: sqlite3.Connection, payload: object) -> 
             tables_payload
         )
     tables_payload = _normalize_import_tables(format_version, tables_payload)
+    for table_name in export_columns:
+        tables_payload.setdefault(table_name, [])
 
     total_rows = 0
     skipped_legacy_gnucash_payments = 0
     try:
-        for table_name in reversed(APP_DATA_EXPORT_TABLES):
+        for table_name in reversed(export_columns):
             connection.execute(f"DELETE FROM {table_name}")
 
-        for table_name in APP_DATA_EXPORT_TABLES:
+        for table_name in export_columns:
             table_rows = tables_payload[table_name]
             columns = insert_columns[table_name]
             insert_sql = (
                 f"INSERT INTO {table_name} ({', '.join(columns)}) "
                 f"VALUES ({', '.join(['?'] * len(columns))})"
             )
-            export_column_count = len(APPLICATION_EXPORT_COLUMNS[table_name])
+            export_column_count = len(export_columns[table_name])
             for row in table_rows:
                 if (
                     format_version == 1
@@ -1083,13 +1117,18 @@ def import_application_data(connection: sqlite3.Connection, payload: object) -> 
                 )
                 connection.execute(insert_sql, values)
                 total_rows += 1
+        if "cost_bookings" in export_columns:
+            from .asset_registry import AssetRegistry
+            for row in tables_payload["cost_bookings"]:
+                if AssetRegistry(connection).resolve_target(row["object_type"], row["object_id"]) is None:
+                    raise ValueError("cost booking target object not found")
     except sqlite3.DatabaseError as error:
         raise ValueError("application import could not be applied") from error
 
     return {
         "format_version": format_version,
         "imported_at": datetime.now(UTC).replace(microsecond=0).isoformat(),
-        "table_count": len(APP_DATA_EXPORT_TABLES),
+        "table_count": len(export_columns),
         "row_count": total_rows,
         "skipped_legacy_gnucash_payments": skipped_legacy_gnucash_payments,
         "migrated_legacy_gnucash_accounts": migrated_legacy_gnucash_accounts,

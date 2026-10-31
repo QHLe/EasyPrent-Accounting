@@ -1,4 +1,4 @@
-"""Version-one database preflight for application startup."""
+"""Validate known schemas and apply explicit versioned upgrades."""
 
 from __future__ import annotations
 
@@ -6,13 +6,42 @@ import os
 from pathlib import Path
 import shlex
 import sqlite3
+from functools import cache
 
 from .legacy_schema import schema_fingerprint
 from .schema_runner import Migration, MigrationError, run_migrations, schema_version
 from .schema_v1 import EXPECTED_SCHEMA_FINGERPRINT, apply_schema_v1
+from .schema_v2 import apply_schema_v2
 
 
-MIGRATIONS = (Migration(1, "initial schema v1", apply_schema_v1),)
+MIGRATIONS = (
+    Migration(1, "initial schema v1", apply_schema_v1),
+    Migration(2, "actual cost bookings", apply_schema_v2),
+)
+
+
+@cache
+def _schema_fingerprints() -> dict[int, str]:
+    fingerprints = {1: EXPECTED_SCHEMA_FINGERPRINT}
+    connection = sqlite3.connect(":memory:")
+    try:
+        for version in range(1, len(MIGRATIONS) + 1):
+            run_migrations(connection, MIGRATIONS[:version])
+            fingerprints[version] = schema_fingerprint(connection)
+    finally:
+        connection.close()
+    return fingerprints
+
+
+def validate_database_schema(connection: sqlite3.Connection) -> int:
+    """Validate the complete schema and ledger without modifying the database."""
+    version = schema_version(connection)
+    if version not in _schema_fingerprints():
+        raise MigrationError(f"unsupported schema version {version}")
+    run_migrations(connection, MIGRATIONS[:version])
+    if schema_fingerprint(connection) != _schema_fingerprints()[version]:
+        raise MigrationError(f"unexpected schema v{version} layout")
+    return version
 
 
 def _migration_instruction(path: Path) -> str:
@@ -36,7 +65,7 @@ def _initialize_empty_database(path: Path) -> None:
 
 
 def prepare_database(path: Path) -> None:
-    """Accept v1, create v1 for an empty path, and never write to legacy data."""
+    """Upgrade known versioned databases; reject unversioned Legacy data."""
 
     path = path.expanduser().resolve()
     if not path.exists():
@@ -57,13 +86,10 @@ def prepare_database(path: Path) -> None:
         connection = sqlite3.connect(path.as_uri() + "?mode=ro", uri=True)
         try:
             version = schema_version(connection)
-            if version == 1:
-                run_migrations(connection, MIGRATIONS)
-                if schema_fingerprint(connection) != EXPECTED_SCHEMA_FINGERPRINT:
-                    raise RuntimeError(f"Database {path} has an unexpected schema v1 layout.")
-                return
-            if version != 0:
-                raise RuntimeError(f"Database {path} has unsupported schema version {version}.")
+            if version:
+                validate_database_schema(connection)
+                if version == len(MIGRATIONS):
+                    return
         finally:
             connection.close()
     except MigrationError as error:
@@ -71,8 +97,8 @@ def prepare_database(path: Path) -> None:
     except sqlite3.DatabaseError as error:
         raise RuntimeError(f"Database {path} could not be read: {error}") from error
 
-    # schema_version == 0 means there are no application tables. The runner
-    # checks again before writing, so a concurrent schema change is rejected.
+    # Only an empty database or a previously validated version reaches this
+    # write path. The runner rechecks the ledger while holding its write lock.
     try:
         _initialize_empty_database(path)
     except MigrationError as error:

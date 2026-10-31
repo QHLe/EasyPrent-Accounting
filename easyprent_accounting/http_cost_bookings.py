@@ -1,0 +1,60 @@
+"""HTTP contracts for actual invoice bookings and booking-year costs."""
+
+from datetime import date
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Query
+from pydantic import Field, StrictBool
+
+from .cost_bookings import CostBookings
+from .http_db import ReadConnection, WriteConnection
+from .http_models import HttpModel, MoneyModel
+
+
+class CostBookingWrite(MoneyModel):
+    object_type: Literal["property"]
+    object_id: Annotated[int, Field(strict=True, gt=0)]
+    label: Annotated[str, Field(min_length=1)]
+    booking_date: date
+    is_recoverable: StrictBool
+
+
+class CostBookingResponse(CostBookingWrite):
+    id: int
+
+
+class AnnualCostPosition(CostBookingWrite):
+    source: Literal["booking", "expense"]
+    source_id: int
+
+
+class YearlyCostsResponse(HttpModel):
+    year: int
+    object_type: Literal["property"]
+    object_id: int
+    recoverable_total: str
+    non_recoverable_total: str
+    positions: list[AnnualCostPosition]
+
+
+router = APIRouter(tags=["Cost bookings"])
+
+
+@router.post("/api/v1/cost-bookings", response_model=CostBookingResponse, status_code=201)
+def create_cost_booking(payload: CostBookingWrite, connection: WriteConnection) -> dict:
+    return CostBookings(connection).create(payload.model_dump(mode="json"))
+
+
+@router.get("/api/v1/cost-bookings", response_model=list[CostBookingResponse])
+def list_cost_bookings(connection: ReadConnection) -> list[dict]:
+    return CostBookings(connection).list_bookings()
+
+
+@router.get("/api/v1/yearly-costs", response_model=YearlyCostsResponse)
+def yearly_costs(
+    year: Annotated[int, Query(ge=1900, le=9998)],
+    object_type: Literal["property"],
+    object_id: Annotated[int, Query(gt=0)],
+    connection: ReadConnection,
+) -> dict:
+    return CostBookings(connection).for_year(year, object_type, object_id)

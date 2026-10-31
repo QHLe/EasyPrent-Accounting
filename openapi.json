@@ -338,6 +338,144 @@
         }
       }
     },
+    "/api/v1/cost-bookings": {
+      "get": {
+        "tags": [
+          "Cost bookings"
+        ],
+        "summary": "List Cost Bookings",
+        "operationId": "cost_bookings_list_cost_bookings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "items": {
+                    "$ref": "#/components/schemas/CostBookingResponse"
+                  },
+                  "type": "array",
+                  "title": "Response Cost Bookings List Cost Bookings"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Cost bookings"
+        ],
+        "summary": "Create Cost Booking",
+        "operationId": "cost_bookings_create_cost_booking",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostBookingWrite"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostBookingResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/yearly-costs": {
+      "get": {
+        "tags": [
+          "Cost bookings"
+        ],
+        "summary": "Yearly Costs",
+        "operationId": "cost_bookings_yearly_costs",
+        "parameters": [
+          {
+            "name": "year",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "maximum": 9998,
+              "minimum": 1900,
+              "title": "Year"
+            }
+          },
+          {
+            "name": "object_type",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "const": "property",
+              "type": "string",
+              "title": "Object Type"
+            }
+          },
+          {
+            "name": "object_id",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Object Id"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/YearlyCostsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/organizations": {
       "post": {
         "tags": [
@@ -3604,6 +3742,63 @@
         ],
         "title": "AllocationPeriodResponse"
       },
+      "AnnualCostPosition": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "object_type": {
+            "type": "string",
+            "const": "property",
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Object Id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Label"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "is_recoverable": {
+            "type": "boolean",
+            "title": "Is Recoverable"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "booking",
+              "expense"
+            ],
+            "title": "Source"
+          },
+          "source_id": {
+            "type": "integer",
+            "title": "Source Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "object_type",
+          "object_id",
+          "label",
+          "booking_date",
+          "is_recoverable",
+          "source",
+          "source_id"
+        ],
+        "title": "AnnualCostPosition"
+      },
       "ApplicationExportResponse": {
         "properties": {
           "format_version": {
@@ -4238,6 +4433,97 @@
           "quantity"
         ],
         "title": "ConsumptionResponse"
+      },
+      "CostBookingResponse": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "object_type": {
+            "type": "string",
+            "const": "property",
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Object Id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Label"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "is_recoverable": {
+            "type": "boolean",
+            "title": "Is Recoverable"
+          },
+          "id": {
+            "type": "integer",
+            "title": "Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "object_type",
+          "object_id",
+          "label",
+          "booking_date",
+          "is_recoverable",
+          "id"
+        ],
+        "title": "CostBookingResponse"
+      },
+      "CostBookingWrite": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "object_type": {
+            "type": "string",
+            "const": "property",
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "exclusiveMinimum": 0.0,
+            "title": "Object Id"
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "title": "Label"
+          },
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "is_recoverable": {
+            "type": "boolean",
+            "title": "Is Recoverable"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "object_type",
+          "object_id",
+          "label",
+          "booking_date",
+          "is_recoverable"
+        ],
+        "title": "CostBookingWrite"
       },
       "DashboardRole": {
         "properties": {
@@ -7660,6 +7946,49 @@
           "room_count"
         ],
         "title": "UnitWrite"
+      },
+      "YearlyCostsResponse": {
+        "properties": {
+          "year": {
+            "type": "integer",
+            "title": "Year"
+          },
+          "object_type": {
+            "type": "string",
+            "const": "property",
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "recoverable_total": {
+            "type": "string",
+            "title": "Recoverable Total"
+          },
+          "non_recoverable_total": {
+            "type": "string",
+            "title": "Non Recoverable Total"
+          },
+          "positions": {
+            "items": {
+              "$ref": "#/components/schemas/AnnualCostPosition"
+            },
+            "type": "array",
+            "title": "Positions"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "year",
+          "object_type",
+          "object_id",
+          "recoverable_total",
+          "non_recoverable_total",
+          "positions"
+        ],
+        "title": "YearlyCostsResponse"
       }
     }
   }

@@ -91,6 +91,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cost-bookings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Cost Bookings */
+        get: operations["cost_bookings_list_cost_bookings"];
+        put?: never;
+        /** Create Cost Booking */
+        post: operations["cost_bookings_create_cost_booking"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/yearly-costs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Yearly Costs */
+        get: operations["cost_bookings_yearly_costs"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/organizations": {
         parameters: {
             query?: never;
@@ -1098,6 +1133,34 @@ export interface components {
             /** Share */
             share: string;
         };
+        /** AnnualCostPosition */
+        AnnualCostPosition: {
+            /** Amount */
+            amount: string;
+            /**
+             * Object Type
+             * @constant
+             */
+            object_type: "property";
+            /** Object Id */
+            object_id: number;
+            /** Label */
+            label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Is Recoverable */
+            is_recoverable: boolean;
+            /**
+             * Source
+             * @enum {string}
+             */
+            source: "booking" | "expense";
+            /** Source Id */
+            source_id: number;
+        };
         /** ApplicationExportResponse */
         ApplicationExportResponse: {
             /** Format Version */
@@ -1315,6 +1378,50 @@ export interface components {
             end: string;
             /** Quantity */
             quantity: string | null;
+        };
+        /** CostBookingResponse */
+        CostBookingResponse: {
+            /** Amount */
+            amount: string;
+            /**
+             * Object Type
+             * @constant
+             */
+            object_type: "property";
+            /** Object Id */
+            object_id: number;
+            /** Label */
+            label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Is Recoverable */
+            is_recoverable: boolean;
+            /** Id */
+            id: number;
+        };
+        /** CostBookingWrite */
+        CostBookingWrite: {
+            /** Amount */
+            amount: string;
+            /**
+             * Object Type
+             * @constant
+             */
+            object_type: "property";
+            /** Object Id */
+            object_id: number;
+            /** Label */
+            label: string;
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Is Recoverable */
+            is_recoverable: boolean;
         };
         /** DashboardRole */
         DashboardRole: {
@@ -2348,6 +2455,24 @@ export interface components {
             /** Postal Code */
             postal_code?: string | null;
         };
+        /** YearlyCostsResponse */
+        YearlyCostsResponse: {
+            /** Year */
+            year: number;
+            /**
+             * Object Type
+             * @constant
+             */
+            object_type: "property";
+            /** Object Id */
+            object_id: number;
+            /** Recoverable Total */
+            recoverable_total: string;
+            /** Non Recoverable Total */
+            non_recoverable_total: string;
+            /** Positions */
+            positions: components["schemas"]["AnnualCostPosition"][];
+        };
     };
     responses: never;
     parameters: never;
@@ -2567,6 +2692,101 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["ExpenseLifecycleResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cost_bookings_list_cost_bookings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostBookingResponse"][];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cost_bookings_create_cost_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostBookingWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostBookingResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cost_bookings_yearly_costs: {
+        parameters: {
+            query: {
+                year: number;
+                object_type: "property";
+                object_id: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["YearlyCostsResponse"];
                 };
             };
             /** @description Unprocessable Content */

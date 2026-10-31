@@ -10,7 +10,7 @@ import { TenancyView } from './features/tenancy';
 const sections: readonly ShellSection[] = [
   { id: 'overview', label: 'Übersicht', content: <DashboardView /> },
   { id: 'asset-registry', label: 'Objektverwaltung', content: <AssetRegistryView /> },
-  { id: 'expenses', label: 'Kostenverwaltung', aliases: ['metering'], content: <CostManagementView /> },
+  { id: 'expenses', label: 'Kostenverwaltung', aliases: ['metering', 'annual-costs'], content: <CostManagementView /> },
   { id: 'tenancy', label: 'Mieterverwaltung', content: <TenancyView /> },
   { id: 'settlements', label: 'Abrechnungen', content: <SettlementsView /> },
   { id: 'depreciation', label: 'Abschreibungen', content: <DepreciationView /> },

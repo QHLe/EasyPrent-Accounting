@@ -357,9 +357,8 @@ def preflight_database(database: Path, *, report_path: Path | None = None) -> di
     """
     from .legacy_schema import SUPPORTED_LEGACY_FINGERPRINTS, schema_fingerprint
     from .migration import migrate_database
-    from .runtime_schema import MIGRATIONS
-    from .schema_runner import MigrationError, run_migrations, schema_version
-    from .schema_v1 import EXPECTED_SCHEMA_FINGERPRINT
+    from .runtime_schema import validate_database_schema
+    from .schema_runner import MigrationError, schema_version
 
     database = Path(database).expanduser().absolute()
     if not database.exists():
@@ -385,28 +384,18 @@ def preflight_database(database: Path, *, report_path: Path | None = None) -> di
                     ) from exc
                 if version == 0:
                     state = "new"
-                elif version == 1:
-                    if version != len(MIGRATIONS):
-                        raise ValueError(f"unsupported database schema version {version} at {database}")
+                else:
                     try:
-                        # A current v1 ledger has no pending migrations, so this
-                        # validates the same recorded history as runtime without writing.
-                        run_migrations(connection, MIGRATIONS)
+                        validate_database_schema(connection)
                     except MigrationError as exc:
                         raise ValueError(
                             f"incompatible database migration history at {database}: {exc}"
                         ) from exc
-                    if fingerprint != EXPECTED_SCHEMA_FINGERPRINT:
-                        raise ValueError(f"unexpected schema v1 layout at {database}")
                     if connection.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
                         raise ValueError(f"SQLite integrity check failed: {database}")
                     if connection.execute("PRAGMA foreign_key_check").fetchone() is not None:
                         raise ValueError(f"SQLite foreign key check failed: {database}")
-                    state = "v1"
-                else:
-                    raise ValueError(
-                        f"unsupported database schema version {version} at {database}"
-                    )
+                    state = f"v{version}"
     except sqlite3.DatabaseError as exc:
         raise ValueError(f"database cannot be inspected: {database}: {exc}") from exc
 

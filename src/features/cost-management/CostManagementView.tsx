@@ -2,14 +2,14 @@ import { useEffect, useState } from 'react';
 
 import { ExpensesView } from '../expenses';
 import { MeteringView } from '../metering';
+import { AnnualCostsView } from '../annual-costs/AnnualCostsView';
 
-type CostTab = 'expenses' | 'metering';
+type CostTab = 'expenses' | 'metering' | 'annual-costs';
 
 function tabFromHash(): CostTab {
   try {
-    return decodeURIComponent(window.location.hash.slice(1)) === 'metering'
-      ? 'metering'
-      : 'expenses';
+    const tab = decodeURIComponent(window.location.hash.slice(1));
+    return tab === 'metering' || tab === 'annual-costs' ? tab : 'expenses';
   } catch {
     return 'expenses';
   }
@@ -42,7 +42,10 @@ export function CostManagementView() {
       <button className={`button ${activeTab === 'metering' ? '' : 'button-outline'}`}
         type="button" role="tab" aria-selected={activeTab === 'metering'}
         onClick={() => selectTab('metering')}>Zähler</button>
+      <button className={`button ${activeTab === 'annual-costs' ? '' : 'button-outline'}`}
+        type="button" role="tab" aria-selected={activeTab === 'annual-costs'}
+        onClick={() => selectTab('annual-costs')}>Jahreskosten</button>
     </div>
-    {activeTab === 'expenses' ? <ExpensesView /> : <MeteringView />}
+    {activeTab === 'expenses' ? <ExpensesView /> : activeTab === 'metering' ? <MeteringView /> : <AnnualCostsView />}
   </div>;
 }

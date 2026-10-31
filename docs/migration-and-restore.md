@@ -1,7 +1,7 @@
 # Migration dry run, cutover, and restore
 
 Use the CLI only for the [frozen Legacy schema](legacy-schema-inventory.md).
-The ASGI application requires schema version 1. It rejects a Legacy database
+The ASGI application uses schema version 2. It rejects a Legacy database
 with an explicit migration instruction and never changes that schema during
 startup. Commands below accept `--database` or use the configured
 `EASYPRENT_DB_PATH`. Stop the CLI/server and systemd service before cutover
@@ -14,7 +14,12 @@ Legacy database it runs the complete migration dry run below and prints the
 retained JSON report and verified backup paths. It installs no package or
 service and does not activate the target database. A normal `./install.sh`
 refuses a Legacy database until the explicit cutover is complete. A fresh
-database or a valid v1 database passes the schema preflight directly.
+database or a known versioned database passes the schema preflight directly.
+At application startup, the versioned migration runner upgrades a validated v1
+database to v2 transactionally. The installation preflight remains read-only.
+Schema v2 adds actual cost bookings; the frozen Legacy-to-v1 cutover remains
+unchanged. Portable JSON exports use format 3 for v2 databases and preserve
+imports of formats 1 and 2.
 
 Run a complete rehearsal first:
 
@@ -74,7 +79,7 @@ Restore verifies the backup, creates and checks a separate restored staging
 database, retains a dated `pre-restore` backup of any active database, and
 persists its report before atomically replacing the active path.
 `pre_restore_backup` in the restore report
-records that retained v1 state. The end-to-end test performs dry run, cutover,
+records that retained versioned state. The end-to-end test performs dry run, cutover,
 and restore from the same fully synthetic Legacy fixture.
 
 After the successful cutover, run `./install.sh --dry-run` again. The preflight

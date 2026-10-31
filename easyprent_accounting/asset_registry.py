@@ -81,6 +81,7 @@ OBJECT_LIFECYCLE = {
             {"table": "buildings", "foreign_key": "property_id", "label": "buildings"},
             {"query": _meter_dependency_query("property"), "label": "meters"},
             {"query": _expense_dependency_query("property"), "label": "expenses"},
+            {"query": "SELECT COUNT(*) FROM cost_bookings WHERE object_type = 'property' AND object_id = ?", "label": "cost_bookings"},
             {"table": "depreciation_assets", "foreign_key": "property_id", "label": "depreciation_assets"},
         ],
     },

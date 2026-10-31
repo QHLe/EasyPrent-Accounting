@@ -13,6 +13,7 @@ Testfall und Abnahme.
 - `REQ-LEASE-*` für Mieter und Mietverträge
 - `REQ-NKA-*` für Nebenkostenabrechnung
 - `REQ-DEPR-*` für Abschreibung
+- `REQ-COST-*` für tatsächliche Kostenbuchungen und Jahreskosten
 - `REQ-ROLE-*` für Mandanten, Nutzer und Rollen
 - `NFR-*` für nicht-funktionale Anforderungen
 - `OUT-*` für aktuell bewusst ausgeschlossene Themen
@@ -556,6 +557,49 @@ Mietverträgen, Nebenkosten und abschreibungsrelevanten Objektdaten.
   Die Anforderungen `REQ-WEB-001` bis `REQ-WEB-102` sowie `NFR-001`, `NFR-004` und `NFR-005` sind erfüllt, wenn die Anwendung zentral bereitgestellt, per Browser über eine lokal ausgelieferte React-Oberfläche mit getrennten Haupt-Tabs für Übersicht, Objektverwaltung, Kostenverwaltung, Mieterverwaltung und Einstellungen genutzt werden kann, die ausgelieferten Frontend-Skripte syntaktisch gültig sind, die React-Oberfläche über mehrere lokale JavaScript-Dateien mit getrennter App-Orchestrierung, fachlicher Hilfslogik, Diagramm-Komponenten, Bereichs-Layouts, Formular-Modulen und Listen-/Preview-Modulen ausgeliefert wird, die gemeinsame Objektliste in der Objektverwaltung alle Anlagen, Gebäude, Wohnungen und Zimmer mit den geforderten Beziehungs- und Detailinformationen einschließlich Eltern-/Kindrelation zeigt, Archivieren, Wiederherstellen und Löschen für unterstützte Objektarten bereitstellt, die Untertabs `Kosten` und `Zähler` im Haupt-Tab `Kostenverwaltung` geführt werden, der Zählerbereich Zähler und Zählerstände erfassen, einzelne Zählerstände löschen, die vollständige Historie eines ausgewählten Zählers anzeigen sowie dessen Entwicklung als umschaltbares Monats- oder Jahresdiagramm in kumulierter oder Säulendarstellung mit linearer oder quadratischer Interpolation visualisieren lässt, einen frei wählbaren Zeitraum mit einem Standard von 12 Monaten rückwirkend bereitstellt, die Zählerentwicklung über ein professionelles Chart-Framework mit Tooltip visualisiert und Zeitraum-Eingaben auch bei untermonatlichen oder unterjährigen Bereichen wirksam in die dargestellten Werte einbezieht, die Y-Achse der Zählerentwicklung absolute Werte mit automatischer Skalierung ohne manuellen Y-Slider zeigt, der Kostenbereich eine konfigurierbare Kostenentwicklung mit Zeitraum-, Granularitäts- und Diagrammtyp-Optionen sowie Filtern nach Zielobjekt und Kostenart bereitstellt, die Kostenzusammensetzung im Säulendiagramm farblich nach Kostenarten hervorhebt, die Kostenübersicht der Hauptansicht Kostenpositionen nach Enddatum absteigend sortiert darstellt, Gesamtkosten im Formular als Zeitraum ohne separates Einzeldatum erfassen kann, der Haupt-Tab `Mieterverwaltung` die Untertabs `Mieter` und `Mietverträge` mit Erfassungsmasken und Listen bereitstellt, Objekt- und Mieterlisten textbasiert filterbar sind, Einträge per Klick in einen Bearbeitungsmodus wechseln und gespeichert werden können, Erfassungsformulare je Verwaltungstab initial ausgeblendet und erst auf expliziten Klick angezeigt werden, die Formularaktionen als `Objekt erzeugen`, `Kostenposten erzeugen`, `Mieter erzeugen` und `Mietvertrag erzeugen` benannt sind, ein eigener Einstellungs-Tab die Pflege von Paperless-URL und API-Token ermöglicht und gespeicherte Tokens maskiert bis auf die letzten 4 Zeichen anzeigt, die Erreichbarkeit des Servers beim Laden sichtbar prüft, zusätzlich eine persistente Umschaltoption zum Ein- oder Ausblenden von Löschaktionen bereitstellt und bei deaktivierter Option alle Löschaktionen in der Oberfläche ausblendet, im Einstellungs-Tab einen Datenexport als portable Sicherungsdatei sowie einen Datenimport zum vollständigen Wiederherstellen eines zuvor exportierten Datenbestands anbietet, solche Sicherungen aber keine Integrationszugangsdaten enthalten und referenzierte Paperless-Dokumente nur als Metadaten ohne lokale Dateiinhalte transportieren, das Kosten-Bearbeitungspanel Mehrfach-Uploads von Dokumenten unterstützt, hochgeladene Dokumente kostenpostenbezogen listet und bereitstellt, zusätzlich vorhandene Paperless-Dokumente per manueller Dokument-ID mit Kostenposten verknüpfen kann, solche Dokumentverknüpfungen bei Bedarf wieder löschen kann, ab Vorliegen einer Paperless-Dokument-ID denselben Öffnen-Workflow wie andere referenzierte Dokumente nutzt, lokal gespeicherte Dateien nach Möglichkeit direkt im Browser öffnet statt einen erzwungenen Download auszulösen, referenzierte Paperless-Dokumente serverseitig über die hinterlegten Zugangsdaten proxyt statt einen direkten Login beim Benutzer vorauszusetzen, bei Datei-Uploads eine konfigurierte Paperless-Integration voraussetzt, dabei nur Dokumentreferenzen statt lokaler Blob-Inhalte speichert, dieselbe Dokumentlogik auch in den Bearbeitungspanels von Mietern und Mietverträgen anbietet, die Kostenvorschau keinen abgeleiteten Anlagenbezug zeigt, aktive Kostenpositionen direkt unterhalb der ausgewählten Zeile per Klick inline bearbeitbar sind, Objekt-, Mieter- und Mietvertragslisten die Bearbeitung direkt unterhalb der ausgewählten Zeile einblenden, dafür einen tabübergreifend konsistenten wiederverwendbaren Inline-Listen- und Bearbeitungsmechanismus nutzen, die Archivierungsaktion für aktive Kosten nur in der Bearbeitungsmaske zeigt, archivierte Objekte wiederherstellen kann, die Kostenauflistung Kostenart, Empfänger und Abrechnungsart klar voneinander trennt, sprechende Spaltenbezeichnungen statt des missverständlichen Begriffs `Typ` verwendet, kein separates Bezeichnungsfeld im Kostenformular anzeigt, Kostenarten direkt im Feld `Kostenart` vorschlägt, kein separates Vorschlagsfeld für Kostenarten anzeigt, Kostenlisten nach Zielobjekt und Kostenart filterbar macht und bei gesetzten Filtern nur passende Positionen darstellt, verbrauchsbezogene Kosten je nach Zählerbezug nur die passenden Eingabefelder zeigen, Umrechnungsfaktoren für abweichende Verbrauchseinheiten berücksichtigen, berechnete Gesamtsummen sichtbar machen, erfasste Messpunkte in der Zählerentwicklung eindeutig markieren, interpolierte Periodenpunkte visuell absetzen und die API über eine OpenAPI-JSON-Beschreibung nachvollziehbar dokumentiert wird.
 - `ACC-006`
   Die Anforderung `NFR-006` ist erfüllt, wenn die Zeit- und Verbrauchslogik für Kostenperioden in einem separaten Python-Modul implementiert ist und dafür isolierte Unit-Tests für Überlappung, tagesgenaue Verteilung und Zählerinterpolation existieren.
+
+## Jahreskosten nach Buchungsjahr
+
+Die Anforderungen dieses Abschnitts konkretisieren
+[PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2).
+Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
+
+- `REQ-COST-001`
+  Tatsächliche Rechnungen müssen mit Buchungsdatum, Bezeichnung, EUR-Gesamtbetrag
+  und direkter Anlagenzuordnung manuell als Kostenbuchung erfassbar sein.
+- `REQ-COST-002`
+  Jede Kostenbuchung muss vollständig umlagefähig oder vollständig nicht
+  umlagefähig sein. Eine anteilige Aufteilung ist im ersten Schritt ausgeschlossen.
+- `REQ-COST-003`
+  Die Jahreskostenübersicht muss Jahr und Anlage auswählbar machen und eine
+  Rechnung vollständig dem Kalenderjahr ihres Buchungsdatums zuordnen,
+  unabhängig von ihrem Leistungszeitraum.
+- `REQ-COST-004`
+  Umlagefähige und nicht umlagefähige Kostenbuchungen müssen mit getrennten,
+  centgenauen Summen und nachvollziehbaren Einzelpositionen ausgewiesen werden.
+- `REQ-COST-005`
+  Vorhandene einmalige Kosten mit gespeichertem Buchungsdatum müssen als
+  vollständig umlagefähige Rechnungen berücksichtigt werden. Kostenregeln allein
+  stellen keine tatsächlichen Buchungen dar; fehlende Buchungsdaten werden nicht
+  aus Leistungszeiträumen hergeleitet.
+- `REQ-COST-006`
+  Eine zusätzliche Kostenbuchung darf keine NK-Kostenposition erzeugen und
+  bestehende NK-Beträge oder Leistungszeiträume nicht verändern. Nicht
+  umlagefähige Buchungen dürfen nicht in die NK-Abrechnung eingehen.
+- `REQ-COST-007`
+  Kostenbuchungen müssen nach erneutem Laden und nach portabler Sicherung und
+  Wiederherstellung erhalten bleiben. Bekannte versionierte Datenbanken werden
+  über den transaktionalen Migrationsrunner erweitert; die bestätigten
+  Bestandsdaten und bisherigen NK-Verträge bleiben erhalten.
+
+### Abnahme Jahreskosten
+
+- `ACC-COST-001`
+  Eine im Januar gebuchte Rechnung über 1.000 EUR erscheint mit ihrem vollen
+  Betrag im Januar-Buchungsjahr, ohne zusätzliche NK-Kosten zu erzeugen.
+  Beide Umlagefähigkeitsklassen lassen sich getrennt auswerten; Sicherung und
+  Wiederherstellung erhalten die Buchungen. HTTP-Verhaltenstests mit temporärer
+  Datenbank und gezielte UI-Tests prüfen diesen Ablauf.
 
 ## Offene Fachfragen
 

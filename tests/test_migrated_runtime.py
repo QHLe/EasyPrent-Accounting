@@ -31,7 +31,10 @@ class MigratedRuntimeTests(unittest.TestCase):
             project_root=Path(self.directory),
             sender=SenderAddress(),
         )
-        self.client = TestClient(create_asgi_app(config), raise_server_exceptions=False)
+        self.client = self.enterContext(TestClient(
+            create_asgi_app(config, validate_schema_on_startup=True),
+            raise_server_exceptions=False,
+        ))
 
     def test_primary_read_models_load_after_migration(self) -> None:
         paths = (
@@ -107,6 +110,18 @@ class MigratedRuntimeTests(unittest.TestCase):
             [row["allocated_costs"] for row in migrated["results"]],
             [row["allocated_costs"] for row in self.legacy_settlement["results"]],
         )
+
+    def test_actual_bookings_work_after_legacy_cutover_and_application_start(self) -> None:
+        created = self.client.post("/api/v1/cost-bookings", json={
+            "object_type": "property", "object_id": 10, "label": "Reparatur",
+            "amount": "25.00", "booking_date": "2026-01-15", "is_recoverable": False,
+        })
+        self.assertEqual(created.status_code, 201, created.text)
+        overview = self.client.get("/api/v1/yearly-costs", params={
+            "year": 2026, "object_type": "property", "object_id": 10,
+        })
+        self.assertEqual(overview.status_code, 200, overview.text)
+        self.assertEqual(overview.json()["non_recoverable_total"], "25.00")
 
 
 if __name__ == "__main__":

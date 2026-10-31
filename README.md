@@ -62,6 +62,26 @@ Python-Paket ausgeliefert. [Architektur](Structure.md) und
 [Wartung](docs/maintenance.md) beschreiben die Modulgrenzen und
 Typgenerierung.
 
+## Jahreskosten nach Buchungsjahr
+
+Unter **Kostenverwaltung → Jahreskosten** werden tatsächliche Rechnungen mit
+Buchungsdatum, Bezeichnung und EUR-Gesamtbetrag manuell einer Anlage zugeordnet.
+Jede Buchung ist vollständig umlagefähig oder vollständig nicht umlagefähig;
+eine Teilaufteilung ist im ersten Schritt nicht vorgesehen. Die Übersicht zeigt
+die beiden Kostenbereiche getrennt für das ausgewählte Buchungsjahr.
+Jahresübergreifende Leistungszeiträume ändern die Zuordnung zum Buchungsjahr nicht.
+
+Vorhandene einmalige NK-Kosten mit Buchungsdatum zählen als vollständig
+umlagefähige Rechnungen. Kostenregeln allein gelten nicht als Buchungen.
+Die NK-Abrechnung verwendet weiterhin ihre bisherigen Kosteneinträge; eine neue
+Kostenbuchung erzeugt keinen zusätzlichen NK-Posten.
+
+Die Datenbank wird von einem bekannten versionierten Schema transaktional auf
+Schema 2 erweitert. Portable Sicherungen im Format 3 enthalten die Buchungen;
+ältere Sicherungen bleiben importierbar. Die Anforderungen stehen in
+[PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2) und
+[SPECIFICATIONS.md](SPECIFICATIONS.md).
+
 ## ODS-Vorlage für Nebenkostenabrechnungen
 
 Die bearbeitbare Master-Vorlage liegt unter

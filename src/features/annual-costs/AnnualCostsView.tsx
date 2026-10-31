@@ -1,0 +1,78 @@
+import { useEffect, useState, type FormEvent } from 'react';
+import { useAnnualCosts } from './useAnnualCosts';
+
+export function AnnualCostsView() {
+  const [year, setYear] = useState(new Date().getFullYear());
+  const [propertyId, setPropertyId] = useState<number | null>(null);
+  const { assets, overview, error, loading, create, refresh } = useAnnualCosts(year, propertyId);
+  const [adding, setAdding] = useState(false);
+  const [label, setLabel] = useState('');
+  const [bookingDate, setBookingDate] = useState('');
+  const [amount, setAmount] = useState('');
+  const [recoverable, setRecoverable] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [message, setMessage] = useState('');
+
+  useEffect(() => {
+    if (propertyId === null && assets?.properties.length) setPropertyId(assets.properties[0].id);
+  }, [assets, propertyId]);
+
+  const submit = async (event: FormEvent) => {
+    event.preventDefault();
+    if (!propertyId) return;
+    setSaving(true);
+    setFormError(null);
+    try {
+      await create({ object_type: 'property', object_id: propertyId, label: label.trim(),
+        booking_date: bookingDate, amount, is_recoverable: recoverable });
+      setAdding(false); setLabel(''); setBookingDate(''); setAmount('');
+      setMessage('Kostenbuchung erfasst.');
+    } catch (cause) {
+      setFormError(cause instanceof Error ? cause.message : String(cause));
+    } finally { setSaving(false); }
+  };
+
+  return <section className="panel panel-wide">
+    <h2>Jahreskosten nach Buchungsjahr</h2>
+    <div className="inline-form">
+      <label>Jahr<input type="number" min="1900" max="9998" value={year} onChange={event => setYear(Number(event.target.value))} /></label>
+      <label>Anlage<select value={propertyId ?? ''} onChange={event => { setPropertyId(Number(event.target.value)); setAdding(false); }}>
+        <option value="" disabled>Anlage wählen</option>
+        {assets?.properties.map(property => <option key={property.id} value={property.id}>{property.name}</option>)}
+      </select></label>
+      <button className="button" disabled={!propertyId} onClick={() => { setAdding(true); setFormError(null); }}>Kostenbuchung erfassen</button>
+    </div>
+    <p>Rechnungen zählen vollständig im Buchungsjahr. Die NK-Abrechnung verwendet weiterhin ihre bisherigen Kostenpositionen.</p>
+    {message && <p role="status">{message}</p>}
+    {error && <p role="alert" className="message error">{error} <button onClick={refresh}>Erneut laden</button></p>}
+    {adding && <form className="panel" onSubmit={event => void submit(event)}>
+      <div className="form-grid">
+        <label>Bezeichnung<input required value={label} onChange={event => setLabel(event.target.value)} /></label>
+        <label>Buchungsdatum<input required type="date" value={bookingDate} onChange={event => setBookingDate(event.target.value)} /></label>
+        <label>Betrag (EUR)<input required type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label>
+        <label>Umlagefähigkeit<select value={recoverable ? 'yes' : 'no'} onChange={event => setRecoverable(event.target.value === 'yes')}>
+          <option value="no">Nicht umlagefähig</option><option value="yes">Umlagefähig</option>
+        </select></label>
+      </div>
+      {formError && <p role="alert" className="message error">{formError}</p>}
+      <div className="actions"><button className="button" disabled={saving} type="submit">Speichern</button>
+        <button type="button" className="button button-outline" disabled={saving} onClick={() => setAdding(false)}>Abbrechen</button></div>
+    </form>}
+    {loading && <p>Lade Jahreskosten…</p>}
+    {assets && !assets.properties.length && <p>Bitte zuerst eine Anlage anlegen.</p>}
+    {overview && <>
+      <p><strong>Umlagefähige Kosten: {overview.recoverable_total} €</strong></p>
+      <p><strong>Nicht umlagefähige Kosten: {overview.non_recoverable_total} €</strong></p>
+      <div className="settlement-table-scroll"><table className="data-table">
+        <thead><tr><th>Buchungsdatum</th><th>Bezeichnung</th><th>Betrag</th><th>Umlagefähigkeit</th><th>Herkunft</th></tr></thead>
+        <tbody>{overview.positions.map(position => <tr key={`${position.source}:${position.source_id}`}>
+          <td>{position.booking_date}</td><td>{position.label}</td><td>{position.amount} €</td>
+          <td>{position.is_recoverable ? 'Umlagefähig' : 'Nicht umlagefähig'}</td>
+          <td>{position.source === 'booking' ? 'Kostenbuchung' : 'Bestehende NK-Kostenposition'}</td>
+        </tr>)}</tbody>
+      </table></div>
+      {!overview.positions.length && <p>Keine Kostenbuchungen für dieses Jahr.</p>}
+    </>}
+  </section>;
+}

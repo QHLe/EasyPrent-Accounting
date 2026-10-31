@@ -492,6 +492,8 @@ class ApplicationImportValidationTests(unittest.TestCase):
     def test_rejects_unmappable_legacy_account_before_mutating_data(self) -> None:
         payload = deepcopy(self.payload)
         payload["format_version"] = 1
+        payload["tables"].pop("cost_bookings", None)
+        payload["table_count"] = len(payload["tables"])
         payload["tables"]["tenants"][0][
             "gnucash_nk_account_guid"
         ] = "orphan-account"

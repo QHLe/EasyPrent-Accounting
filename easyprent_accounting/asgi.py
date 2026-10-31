@@ -24,6 +24,7 @@ from .http_asset_registry import router as asset_router
 from .http_dashboard import router as dashboard_router
 from .http_depreciation import router as depreciation_router
 from .http_expenses import router as expenses_router
+from .http_cost_bookings import router as cost_bookings_router
 from .http_linked_documents import router as linked_documents_router
 from .http_metering import router as metering_router
 from .http_models import ErrorDetail, ErrorResponse
@@ -67,6 +68,7 @@ def create_asgi_app(
 
     _register_error_handlers(app)
     app.include_router(expenses_router)
+    app.include_router(cost_bookings_router)
     app.include_router(asset_router)
     app.include_router(metering_router)
     app.include_router(tenancy_router)
