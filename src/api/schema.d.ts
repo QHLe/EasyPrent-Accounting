@@ -109,6 +109,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/cost-bookings/{booking_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Update Cost Booking */
+        put: operations["cost_bookings_update_cost_booking"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/yearly-costs": {
         parameters: {
             query?: never;
@@ -1153,6 +1170,8 @@ export interface components {
             booking_date: string;
             /** Is Recoverable */
             is_recoverable: boolean;
+            /** Expense Id */
+            expense_id?: number | null;
             /**
              * Source
              * @enum {string}
@@ -1399,6 +1418,8 @@ export interface components {
             booking_date: string;
             /** Is Recoverable */
             is_recoverable: boolean;
+            /** Expense Id */
+            expense_id?: number | null;
             /** Id */
             id: number;
         };
@@ -1422,6 +1443,8 @@ export interface components {
             booking_date: string;
             /** Is Recoverable */
             is_recoverable: boolean;
+            /** Expense Id */
+            expense_id?: number | null;
         };
         /** DashboardRole */
         DashboardRole: {
@@ -2749,6 +2772,41 @@ export interface operations {
         responses: {
             /** @description Successful Response */
             201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["CostBookingResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cost_bookings_update_cost_booking: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                booking_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CostBookingWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
                 headers: {
                     [name: string]: unknown;
                 };

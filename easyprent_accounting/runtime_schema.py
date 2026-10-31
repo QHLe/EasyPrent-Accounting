@@ -12,11 +12,13 @@ from .legacy_schema import schema_fingerprint
 from .schema_runner import Migration, MigrationError, run_migrations, schema_version
 from .schema_v1 import EXPECTED_SCHEMA_FINGERPRINT, apply_schema_v1
 from .schema_v2 import apply_schema_v2
+from .schema_v3 import apply_schema_v3
 
 
 MIGRATIONS = (
     Migration(1, "initial schema v1", apply_schema_v1),
     Migration(2, "actual cost bookings", apply_schema_v2),
+    Migration(3, "cost booking NK references", apply_schema_v3),
 )
 
 

@@ -3,7 +3,7 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Query
+from fastapi import APIRouter, Path, Query
 from pydantic import Field, StrictBool
 
 from .cost_bookings import CostBookings
@@ -17,6 +17,7 @@ class CostBookingWrite(MoneyModel):
     label: Annotated[str, Field(min_length=1)]
     booking_date: date
     is_recoverable: StrictBool
+    expense_id: Annotated[int, Field(strict=True, gt=0)] | None = None
 
 
 class CostBookingResponse(CostBookingWrite):
@@ -48,6 +49,13 @@ def create_cost_booking(payload: CostBookingWrite, connection: WriteConnection) 
 @router.get("/api/v1/cost-bookings", response_model=list[CostBookingResponse])
 def list_cost_bookings(connection: ReadConnection) -> list[dict]:
     return CostBookings(connection).list_bookings()
+
+
+@router.put("/api/v1/cost-bookings/{booking_id}", response_model=CostBookingResponse)
+def update_cost_booking(
+    booking_id: Annotated[int, Path(gt=0)], payload: CostBookingWrite, connection: WriteConnection,
+) -> dict:
+    return CostBookings(connection).update(booking_id, payload.model_dump(mode="json"))
 
 
 @router.get("/api/v1/yearly-costs", response_model=YearlyCostsResponse)

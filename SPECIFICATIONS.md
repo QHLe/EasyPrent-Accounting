@@ -592,6 +592,16 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   über den transaktionalen Migrationsrunner erweitert; die bestätigten
   Bestandsdaten und bisherigen NK-Verträge bleiben erhalten.
 
+- `REQ-COST-008`
+  Eine umlagefähige Kostenbuchung muss optional einer bestehenden
+  NK-Kostenposition zugeordnet und diese Zuordnung nachträglich bearbeitet werden
+  können. Mehrere tatsächliche Rechnungen dürfen derselben wiederkehrenden Regel
+  zugeordnet sein. Dieselbe einmalige Bestandsrechnung und ihre zugeordnete
+  Buchung dürfen die Jahreskosten nur einmal erhöhen; NK-Beträge und
+  Leistungszeiträume bleiben unverändert. Zuordnungen müssen Sicherung und
+  Wiederherstellung überstehen, und referenzierte NK-Kostenpositionen dürfen
+  nicht gelöscht werden.
+
 ### Abnahme Jahreskosten
 
 - `ACC-COST-001`

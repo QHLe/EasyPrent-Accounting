@@ -412,6 +412,59 @@
         }
       }
     },
+    "/api/v1/cost-bookings/{booking_id}": {
+      "put": {
+        "tags": [
+          "Cost bookings"
+        ],
+        "summary": "Update Cost Booking",
+        "operationId": "cost_bookings_update_cost_booking",
+        "parameters": [
+          {
+            "name": "booking_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Booking Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CostBookingWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CostBookingResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/yearly-costs": {
       "get": {
         "tags": [
@@ -3772,6 +3825,18 @@
             "type": "boolean",
             "title": "Is Recoverable"
           },
+          "expense_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Id"
+          },
           "source": {
             "type": "string",
             "enum": [
@@ -4464,6 +4529,18 @@
             "type": "boolean",
             "title": "Is Recoverable"
           },
+          "expense_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Id"
+          },
           "id": {
             "type": "integer",
             "title": "Id"
@@ -4511,6 +4588,18 @@
           "is_recoverable": {
             "type": "boolean",
             "title": "Is Recoverable"
+          },
+          "expense_id": {
+            "anyOf": [
+              {
+                "type": "integer",
+                "exclusiveMinimum": 0.0
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Expense Id"
           }
         },
         "additionalProperties": false,

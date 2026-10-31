@@ -1,7 +1,7 @@
 # Migration dry run, cutover, and restore
 
 Use the CLI only for the [frozen Legacy schema](legacy-schema-inventory.md).
-The ASGI application uses schema version 2. It rejects a Legacy database
+The ASGI application uses schema version 3. It rejects a Legacy database
 with an explicit migration instruction and never changes that schema during
 startup. Commands below accept `--database` or use the configured
 `EASYPRENT_DB_PATH`. Stop the CLI/server and systemd service before cutover
@@ -15,11 +15,11 @@ retained JSON report and verified backup paths. It installs no package or
 service and does not activate the target database. A normal `./install.sh`
 refuses a Legacy database until the explicit cutover is complete. A fresh
 database or a known versioned database passes the schema preflight directly.
-At application startup, the versioned migration runner upgrades a validated v1
-database to v2 transactionally. The installation preflight remains read-only.
-Schema v2 adds actual cost bookings; the frozen Legacy-to-v1 cutover remains
-unchanged. Portable JSON exports use format 3 for v2 databases and preserve
-imports of formats 1 and 2.
+At application startup, the versioned migration runner upgrades validated older
+versions transactionally. The installation preflight remains read-only.
+Schema v2 adds actual cost bookings; v3 adds optional NK references. The frozen
+Legacy-to-v1 cutover remains unchanged. Portable JSON exports use format 4 for
+v3 databases and preserve imports of formats 1, 2, and 3.
 
 Run a complete rehearsal first:
 

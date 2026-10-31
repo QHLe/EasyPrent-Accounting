@@ -56,7 +56,7 @@ class SettingsHttpTests(unittest.TestCase):
         exported = self.client.get("/api/v1/settings/export")
         self.assertEqual(exported.status_code, 200, exported.text)
         payload = exported.json()
-        self.assertEqual(payload["format_version"], 3)
+        self.assertEqual(payload["format_version"], 4)
         self.assertIn("tenants", payload["tables"])
         self.assertNotIn("paperless_settings", payload["tables"])
         created = self.client.post("/api/v1/tenants", json={"full_name": "Temporary Tenant"})

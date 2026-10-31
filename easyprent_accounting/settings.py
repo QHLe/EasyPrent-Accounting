@@ -233,6 +233,9 @@ APPLICATION_EXPORT_CONTRACTS = {
         ),
     },
 }
+APPLICATION_EXPORT_CONTRACTS[4] = APPLICATION_EXPORT_CONTRACTS[3] | {
+    "cost_bookings": (*APPLICATION_EXPORT_CONTRACTS[3]["cost_bookings"], "expense_id"),
+}
 
 
 def _export_contract(connection: sqlite3.Connection) -> tuple[int, dict[str, tuple[str, ...]]]:
@@ -1118,10 +1121,8 @@ def import_application_data(connection: sqlite3.Connection, payload: object) -> 
                 connection.execute(insert_sql, values)
                 total_rows += 1
         if "cost_bookings" in export_columns:
-            from .asset_registry import AssetRegistry
-            for row in tables_payload["cost_bookings"]:
-                if AssetRegistry(connection).resolve_target(row["object_type"], row["object_id"]) is None:
-                    raise ValueError("cost booking target object not found")
+            from .cost_bookings import CostBookings
+            CostBookings(connection).validate_bookings()
     except sqlite3.DatabaseError as error:
         raise ValueError("application import could not be applied") from error
 

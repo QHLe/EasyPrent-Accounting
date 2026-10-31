@@ -42,12 +42,33 @@ class CostBookingHttpTests(unittest.TestCase):
         self.assertEqual(self.overview(2025)["non_recoverable_total"], "0.00")
         self.assertEqual(self.client.get("/api/v1/settlements", params=period).json(), before)
 
+    def test_recurring_rule_can_have_multiple_actual_invoices_and_preserves_links_in_backup(self) -> None:
+        rule = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1, "expense_category": "Verwaltung",
+            "amount": "100.00", "allocation_method": "area", "charge_type": "monthly",
+            "period_start": "2033-01-01",
+        }).json()
+        for month in (1, 2):
+            created = self.client.post("/api/v1/cost-bookings", json=self.booking(
+                amount="100.00", booking_date=f"2033-{month:02}-01", is_recoverable=True, expense_id=rule["id"],
+            ))
+            self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(self.overview(2033)["recoverable_total"], "200.00")
+        backup = self.client.get("/api/v1/settings/export").json()
+        restored = self.client.post("/api/v1/settings/import", json=backup)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual([row["expense_id"] for row in self.client.get("/api/v1/cost-bookings").json()],
+                         [rule["id"], rule["id"]])
+        self.client.post(f"/api/v1/expenses/{rule['id']}/archive")
+        deleted = self.client.delete(f"/api/v1/expenses/{rule['id']}")
+        self.assertEqual(deleted.status_code, 422, deleted.text)
+
     def test_bookings_survive_portable_backup_and_restore(self) -> None:
         created = self.client.post("/api/v1/cost-bookings", json=self.booking()).json()
         exported = self.client.get("/api/v1/settings/export")
         self.assertEqual(exported.status_code, 200, exported.text)
         backup = exported.json()
-        self.assertEqual(backup["format_version"], 3)
+        self.assertEqual(backup["format_version"], 4)
         self.assertEqual(len(backup["tables"]["cost_bookings"]), 1)
         self.client.post("/api/v1/cost-bookings", json=self.booking(label="Später"))
         restored = self.client.post("/api/v1/settings/import", json=backup)
@@ -87,6 +108,46 @@ class CostBookingHttpTests(unittest.TestCase):
         self.assertEqual(self.client.post(f"/api/v1/properties/{target['id']}/archive").status_code, 200)
         deleted = self.client.delete(f"/api/v1/properties/{target['id']}")
         self.assertEqual(deleted.status_code, 422, deleted.text)
+
+    def test_linked_invoice_counts_once_and_keeps_nk_costs(self) -> None:
+        invoice = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1,
+            "expense_category": "Versicherung", "label": "Rechnung", "amount": "120.00",
+            "allocation_method": "area", "charge_type": "one_time", "booking_date": "2032-01-15",
+        }).json()
+        period = {"property_id": 1, "period_start": "2032-01-01", "period_end": "2032-12-31"}
+        before = self.client.get("/api/v1/settlements", params=period).json()
+        self.assertEqual(self.overview(2032)["recoverable_total"], "120.00")
+        payload = self.booking(amount="120.00", booking_date="2032-01-15", is_recoverable=True,
+                               expense_id=invoice["id"])
+        created = self.client.post("/api/v1/cost-bookings", json=payload)
+        self.assertEqual(created.status_code, 201, created.text)
+        self.assertEqual(created.json()["expense_id"], invoice["id"])
+        self.assertEqual(self.overview(2032)["recoverable_total"], "120.00")
+        self.assertEqual(len(self.overview(2032)["positions"]), 1)
+        self.assertEqual(self.client.get("/api/v1/settlements", params=period).json(), before)
+
+    def test_existing_booking_can_be_linked_and_invalid_changes_preserve_it(self) -> None:
+        invoice = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1, "expense_category": "Test",
+            "amount": "120.00", "allocation_method": "area", "charge_type": "one_time", "booking_date": "2034-01-15",
+        }).json()
+        payload = self.booking(amount="120.00", booking_date="2034-01-15", is_recoverable=True)
+        created = self.client.post("/api/v1/cost-bookings", json=payload).json()
+        updated = self.client.put(f"/api/v1/cost-bookings/{created['id']}", json=payload | {"expense_id": invoice["id"]})
+        self.assertEqual(updated.status_code, 200, updated.text)
+        self.assertEqual(self.overview(2034)["recoverable_total"], "120.00")
+        for changes in ({"expense_id": 999999}, {"expense_id": invoice["id"], "is_recoverable": False}):
+            rejected = self.client.put(f"/api/v1/cost-bookings/{created['id']}", json=payload | changes)
+            self.assertEqual(rejected.status_code, 422, rejected.text)
+        self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
+        duplicate = self.client.post("/api/v1/cost-bookings", json=payload | {"expense_id": invoice["id"]})
+        self.assertEqual(duplicate.status_code, 422, duplicate.text)
+        backup = self.client.get("/api/v1/settings/export").json()
+        backup["tables"]["cost_bookings"][0]["is_recoverable"] = 0
+        imported = self.client.post("/api/v1/settings/import", json=backup)
+        self.assertEqual(imported.status_code, 422, imported.text)
+        self.assertEqual(self.client.get("/api/v1/cost-bookings").json(), [updated.json()])
 
 
 if __name__ == "__main__":

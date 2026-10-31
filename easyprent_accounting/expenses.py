@@ -681,5 +681,10 @@ class Expenses:
         ).fetchone()[0]
         if document_count:
             raise ValueError(f"dependencies prevent deletion of expense: expense_documents:{document_count}")
+        booking_count = self.connection.execute(
+            "SELECT COUNT(*) FROM cost_bookings WHERE expense_id = ?", (expense_id,),
+        ).fetchone()[0]
+        if booking_count:
+            raise ValueError(f"dependencies prevent deletion of expense: cost_bookings:{booking_count}")
         self.connection.execute("DELETE FROM expense_items WHERE id = ?", (expense_id,))
         return {"resource": "expenses", "id": expense_id, "deleted": True}

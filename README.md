@@ -76,8 +76,15 @@ umlagefähige Rechnungen. Kostenregeln allein gelten nicht als Buchungen.
 Die NK-Abrechnung verwendet weiterhin ihre bisherigen Kosteneinträge; eine neue
 Kostenbuchung erzeugt keinen zusätzlichen NK-Posten.
 
+Umlagefähige Buchungen können einer vorhandenen **NK-Kostenposition** zugeordnet
+werden. Die Zuordnung lässt sich über „Buchung bearbeiten“ ergänzen oder ändern.
+Mehrere Monatsrechnungen können dieselbe Kostenregel referenzieren. Eine bereits
+vorhandene einmalige Rechnung wird zusammen mit ihrer zugeordneten Buchung in
+der Jahresübersicht nur einmal gezählt; die NK-Berechnung bleibt erhalten.
+
 Die Datenbank wird von einem bekannten versionierten Schema transaktional auf
-Schema 2 erweitert. Portable Sicherungen im Format 3 enthalten die Buchungen;
+Schema 3 erweitert. Portable Sicherungen im Format 4 enthalten Buchungen und
+deren NK-Zuordnungen;
 ältere Sicherungen bleiben importierbar. Die Anforderungen stehen in
 [PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2) und
 [SPECIFICATIONS.md](SPECIFICATIONS.md).

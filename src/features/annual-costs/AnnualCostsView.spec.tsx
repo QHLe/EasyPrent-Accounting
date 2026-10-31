@@ -32,6 +32,8 @@ describe('AnnualCostsView', () => {
       let data: unknown;
       if (url.pathname === '/api/v1/assets') {
         data = { organizations: [], properties: [{ id: 1, name: 'Haus A', is_archived: false }], buildings: [], units: [], rooms: [] };
+      } else if (url.pathname === '/api/v1/expenses') {
+        data = { expenses: [{ id: 9, label: 'Versicherung', charge_type: 'monthly', is_archived: false }], expense_categories: [] };
       } else if (request.method === 'POST') {
         saved = await request.json();
         data = { id: 1, object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false };
@@ -78,5 +80,31 @@ describe('AnnualCostsView', () => {
     expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false });
     expect(container.textContent).toContain('Nicht umlagefähige Kosten: 1000.00 €');
     expect(container.textContent).toContain('Umlagefähige Kosten: 0.00 €');
+  });
+
+  it('allows a recoverable invoice to reference an existing NK position', async () => {
+    await act(async () => { root.render(<AnnualCostsView />); });
+    await act(async () => {
+      Array.from(container.querySelectorAll('button')).find(button => button.textContent === 'Kostenbuchung erfassen')?.click();
+    });
+    act(() => {
+      fill(field('Bezeichnung'), 'Reparatur');
+      fill(field('Buchungsdatum'), '2026-01-15');
+      fill(field('Betrag'), '1000.00');
+      const recoverable = Array.from(container.querySelectorAll('label')).find(item => item.textContent?.startsWith('Umlagefähigkeit'))?.querySelector('select');
+      if (!recoverable) throw new Error('Missing recoverability field');
+      recoverable.value = 'yes';
+      recoverable.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    act(() => {
+      const reference = Array.from(container.querySelectorAll('label')).find(item => item.textContent?.startsWith('NK-Kostenposition'))?.querySelector('select');
+      if (!reference) throw new Error('Missing NK reference field');
+      reference.value = '9';
+      reference.dispatchEvent(new Event('change', { bubbles: true }));
+    });
+    await act(async () => {
+      container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(saved).toEqual({ object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: true, expense_id: 9 });
   });
 });

@@ -5,9 +5,11 @@ import type { components } from '../../api/schema';
 type Assets = components['schemas']['AssetListResponse'];
 type Overview = components['schemas']['YearlyCostsResponse'];
 type BookingWrite = components['schemas']['CostBookingWrite'];
+type Expense = components['schemas']['ExpenseResponse'];
 
 export function useAnnualCosts(year: number, propertyId: number | null) {
   const [assets, setAssets] = useState<Assets | null>(null);
+  const [nkExpenses, setNkExpenses] = useState<Expense[]>([]);
   const [overview, setOverview] = useState<Overview | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -15,8 +17,11 @@ export function useAnnualCosts(year: number, propertyId: number | null) {
 
   useEffect(() => {
     let cancelled = false;
-    void apiClient.GET('/api/v1/assets').then(result => {
-      if (!cancelled && result.data) setAssets(result.data);
+    void Promise.all([apiClient.GET('/api/v1/assets'), apiClient.GET('/api/v1/expenses')]).then(([assetResult, expenseResult]) => {
+      if (!cancelled) {
+        if (assetResult.data) setAssets(assetResult.data);
+        if (expenseResult.data) setNkExpenses(expenseResult.data.expenses);
+      }
     }).catch((cause: unknown) => {
       if (!cancelled) setError(cause instanceof Error ? cause.message : String(cause));
     });
@@ -44,5 +49,9 @@ export function useAnnualCosts(year: number, propertyId: number | null) {
     await apiClient.POST('/api/v1/cost-bookings', { body });
     refresh();
   };
-  return { assets, overview, error, loading, create, refresh };
+  const update = async (id: number, body: BookingWrite) => {
+    await apiClient.PUT('/api/v1/cost-bookings/{booking_id}', { params: { path: { booking_id: id } }, body });
+    refresh();
+  };
+  return { assets, nkExpenses, overview, error, loading, create, update, refresh };
 }
