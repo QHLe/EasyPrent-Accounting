@@ -610,6 +610,14 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   Kosten übergeordneter Objekte und Geschwisterobjekte werden nicht zugeschlagen.
   Neue Buchungen und datierte Bestandsrechnungen folgen derselben Hierarchie.
 
+- `REQ-COST-010`
+  Einmalige Altkosten ohne Buchungsdatum müssen objektbezogen einschließlich
+  Unterobjekten unter „Buchungsdatum fehlt“ angezeigt werden. Sie stehen außerhalb
+  der regulären Jahressummen. Das Datum muss manuell ergänzbar sein; anschließend
+  zählt die Rechnung genau einmal im zugehörigen Buchungsjahr. Leistungszeitraum,
+  Betrag und NK-Ergebnisse bleiben erhalten. Kostenregeln ohne tatsächliche
+  Buchung gehören nicht in die Nachbearbeitungsliste.
+
 ### Abnahme Jahreskosten
 
 - `ACC-COST-001`

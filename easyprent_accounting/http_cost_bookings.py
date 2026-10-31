@@ -31,6 +31,23 @@ class AnnualCostPosition(CostBookingWrite):
     source_id: int
 
 
+class UndatedCostPosition(MoneyModel):
+    expense_id: int
+    object_type: ObjectType
+    object_id: int
+    label: str
+    period_start: date
+    period_end: date | None
+
+
+class InvoiceBookingDateWrite(HttpModel):
+    booking_date: date
+
+
+class InvoiceBookingDateResponse(InvoiceBookingDateWrite):
+    expense_id: int
+
+
 class YearlyCostsResponse(HttpModel):
     year: int
     object_type: ObjectType
@@ -38,6 +55,7 @@ class YearlyCostsResponse(HttpModel):
     recoverable_total: str
     non_recoverable_total: str
     positions: list[AnnualCostPosition]
+    missing_booking_dates: list[UndatedCostPosition]
 
 
 router = APIRouter(tags=["Cost bookings"])
@@ -58,6 +76,13 @@ def update_cost_booking(
     booking_id: Annotated[int, Path(gt=0)], payload: CostBookingWrite, connection: WriteConnection,
 ) -> dict:
     return CostBookings(connection).update(booking_id, payload.model_dump(mode="json"))
+
+
+@router.patch("/api/v1/expenses/{expense_id}/booking-date", response_model=InvoiceBookingDateResponse)
+def complete_invoice_booking_date(
+    expense_id: Annotated[int, Path(gt=0)], payload: InvoiceBookingDateWrite, connection: WriteConnection,
+) -> dict:
+    return CostBookings(connection).complete_invoice_date(expense_id, payload.booking_date.isoformat())
 
 
 @router.get("/api/v1/yearly-costs", response_model=YearlyCostsResponse)

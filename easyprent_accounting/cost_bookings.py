@@ -83,23 +83,46 @@ class CostBookings:
         for booking in self.list_bookings():
             self._normalize(booking, booking["id"])
 
+    def complete_invoice_date(self, expense_id: int, booking_date: str) -> dict:
+        row = self.connection.execute(
+            "SELECT charge_type, booking_date FROM expense_items WHERE id = ?", (expense_id,),
+        ).fetchone()
+        if row is None or row["charge_type"] != "one_time":
+            raise ValueError("an existing one-time invoice is required")
+        normalized_date = Date.from_isoformat(booking_date).isoformat()
+        if row["booking_date"] is not None and row["booking_date"] != normalized_date:
+            raise ValueError("the invoice already has a booking date")
+        self.connection.execute(
+            "UPDATE expense_items SET booking_date = ? WHERE id = ?", (normalized_date, expense_id),
+        )
+        return {"expense_id": expense_id, "booking_date": normalized_date}
+
     def for_year(self, year: int, object_type: str, object_id: int) -> dict:
         scope = AssetRegistry(self.connection).target_scope(object_type, object_id)
         positions = []
+        missing_booking_dates = []
         for row in self.list_bookings():
             if (row["object_type"], row["object_id"]) in scope:
                 positions.append({key: value for key, value in row.items() if key != "id"}
                                  | {"source": "booking", "source_id": row["id"]})
         for row in self.connection.execute(
-            """SELECT id, object_type, object_id, label, booking_date, amount
+            """SELECT id, object_type, object_id, label, booking_date, amount, period_start, period_end
                FROM expense_items WHERE charge_type = 'one_time'
-               AND booking_date IS NOT NULL AND is_archived = 0
+               AND is_archived = 0
                AND NOT EXISTS (SELECT 1 FROM cost_bookings WHERE expense_id = expense_items.id)
                """,
         ):
             if (row["object_type"], row["object_id"]) not in scope:
                 continue
-            positions.append(dict(row) | {"source": "expense", "source_id": row["id"],
+            if row["booking_date"] is None:
+                missing_booking_dates.append({
+                    "expense_id": row["id"], "object_type": row["object_type"], "object_id": row["object_id"],
+                    "label": row["label"], "amount": f"{quantize_money(Decimal(str(row['amount']))):.2f}",
+                    "period_start": row["period_start"], "period_end": row["period_end"],
+                })
+                continue
+            positions.append({key: row[key] for key in row.keys() if key not in {"period_start", "period_end"}}
+                             | {"source": "expense", "source_id": row["id"],
                                           "is_recoverable": True})
             del positions[-1]["id"]
         positions = [row for row in positions if Date.from_isoformat(row["booking_date"]).value.year == year]
@@ -114,4 +137,4 @@ class CostBookings:
         return {"year": year, "object_type": object_type, "object_id": object_id,
                 "recoverable_total": f"{quantize_money(totals[True]):.2f}",
                 "non_recoverable_total": f"{quantize_money(totals[False]):.2f}",
-                "positions": positions}
+                "positions": positions, "missing_booking_dates": missing_booking_dates}

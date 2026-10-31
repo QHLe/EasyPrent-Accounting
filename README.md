@@ -88,6 +88,12 @@ Mehrere Monatsrechnungen können dieselbe Kostenregel referenzieren. Eine bereit
 vorhandene einmalige Rechnung wird zusammen mit ihrer zugeordneten Buchung in
 der Jahresübersicht nur einmal gezählt; die NK-Berechnung bleibt erhalten.
 
+Einmalige Altkosten ohne Buchungsdatum stehen in einer eigenen Liste
+**„Buchungsdatum fehlt“** für das gewählte Objekt und seine Unterobjekte.
+Über „Datum ergänzen“ wird das tatsächliche Datum nachgetragen. Erst danach
+zählt die Rechnung im entsprechenden Buchungsjahr. Der bisherige
+Leistungszeitraum bleibt erhalten; Kostenregeln stehen nicht in dieser Liste.
+
 Die Datenbank wird von einem bekannten versionierten Schema transaktional auf
 Schema 3 erweitert. Portable Sicherungen im Format 4 enthalten Buchungen und
 deren NK-Zuordnungen;

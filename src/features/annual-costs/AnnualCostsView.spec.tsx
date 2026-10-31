@@ -22,9 +22,11 @@ describe('AnnualCostsView', () => {
   let container: HTMLDivElement;
   let root: Root;
   let saved: unknown;
+  let dateCompleted: boolean;
 
   beforeEach(() => {
     saved = undefined;
+    dateCompleted = false;
     transport.mockReset();
     transport.mockImplementation(async input => {
       const request = input instanceof Request ? input : new Request(input);
@@ -39,8 +41,13 @@ describe('AnnualCostsView', () => {
       } else if (request.method === 'POST') {
         saved = await request.json();
         data = { id: 1, object_type: 'property', object_id: 1, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false };
+      } else if (request.method === 'PATCH') {
+        saved = await request.json();
+        dateCompleted = true;
+        data = { expense_id: 11, booking_date: '2026-02-15' };
       } else {
-        data = { year: 2026, object_type: 'property', object_id: 1, recoverable_total: '0.00', non_recoverable_total: saved ? '1000.00' : '0.00', positions: [] };
+        data = { year: 2026, object_type: 'property', object_id: 1, recoverable_total: dateCompleted ? '123.00' : '0.00', non_recoverable_total: saved && !dateCompleted ? '1000.00' : '0.00', positions: [],
+          missing_booking_dates: dateCompleted ? [] : [{ expense_id: 11, object_type: 'unit', object_id: 7, label: 'Alte Rechnung', amount: '123.00', period_start: '2025-12-01', period_end: '2026-01-31' }] };
       }
       return Response.json(data, { status: request.method === 'POST' ? 201 : 200 });
     });
@@ -132,5 +139,18 @@ describe('AnnualCostsView', () => {
       container.querySelector('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
     });
     expect(saved).toEqual({ object_type: 'unit', object_id: 7, label: 'Reparatur', booking_date: '2026-01-15', amount: '1000.00', is_recoverable: false });
+  });
+
+  it('completes the missing booking date and refreshes the annual classification', async () => {
+    await act(async () => { root.render(<AnnualCostsView />); });
+    expect(container.textContent).toContain('Buchungsdatum fehlt');
+    expect(container.textContent).toContain('Alte Rechnung');
+    act(() => { fill(field('Buchungsdatum für Alte Rechnung'), '2026-02-15'); });
+    await act(async () => {
+      field('Buchungsdatum für Alte Rechnung').closest('form')?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }));
+    });
+    expect(saved).toEqual({ booking_date: '2026-02-15' });
+    expect(container.textContent).not.toContain('Alte Rechnung');
+    expect(container.textContent).toContain('Umlagefähige Kosten: 123.00 €');
   });
 });

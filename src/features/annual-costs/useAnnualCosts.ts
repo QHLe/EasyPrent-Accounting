@@ -56,5 +56,11 @@ export function useAnnualCosts(year: number, target: RentalTarget | null) {
     await apiClient.PUT('/api/v1/cost-bookings/{booking_id}', { params: { path: { booking_id: id } }, body });
     refresh();
   };
-  return { assets, nkExpenses, overview, error, loading, create, update, refresh };
+  const completeDate = async (expenseId: number, bookingDate: string) => {
+    await apiClient.PATCH('/api/v1/expenses/{expense_id}/booking-date', {
+      params: { path: { expense_id: expenseId } }, body: { booking_date: bookingDate },
+    });
+    refresh();
+  };
+  return { assets, nkExpenses, overview, error, loading, create, update, completeDate, refresh };
 }

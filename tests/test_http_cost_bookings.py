@@ -173,6 +173,51 @@ class CostBookingHttpTests(unittest.TestCase):
         self.assertEqual(restored.status_code, 200, restored.text)
         self.assertEqual(self.overview(object_type="unit", object_id=1)["non_recoverable_total"], "700.00")
 
+    def test_undated_invoice_can_be_completed_without_changing_nk_periods(self) -> None:
+        invoice = self.client.post("/api/v1/expenses", json={
+            "object_type": "unit", "object_id": 1, "expense_category": "Versicherung",
+            "amount": "123.00", "allocation_method": "area", "charge_type": "total",
+            "period_start": "2036-10-01", "period_end": "2037-03-31",
+        })
+        self.assertEqual(invoice.status_code, 201, invoice.text)
+        expense_id = invoice.json()["id"]
+        period = {"property_id": 1, "period_start": "2036-01-01", "period_end": "2036-12-31"}
+        before = self.client.get("/api/v1/settlements", params=period).json()
+        overview = self.overview(2036)
+        self.assertIn(expense_id, {row["expense_id"] for row in overview["missing_booking_dates"]})
+        self.assertEqual(overview["recoverable_total"], "0.00")
+        self.assertNotIn(expense_id, {row["expense_id"] for row in self.overview(2036, object_type="unit", object_id=2)["missing_booking_dates"]})
+        completed = self.client.patch(f"/api/v1/expenses/{expense_id}/booking-date", json={"booking_date": "2037-01-15"})
+        self.assertEqual(completed.status_code, 200, completed.text)
+        self.assertNotIn(expense_id, {row["expense_id"] for row in self.overview(2036)["missing_booking_dates"]})
+        self.assertEqual(self.overview(2036)["recoverable_total"], "0.00")
+        self.assertEqual(self.overview(2037)["recoverable_total"], "123.00")
+        self.assertEqual(self.client.get("/api/v1/settlements", params=period).json(), before)
+        listed = next(row for row in self.client.get("/api/v1/expenses").json()["expenses"] if row["id"] == expense_id)
+        self.assertEqual((listed["period_start"], listed["period_end"]), ("2036-10-01", "2037-03-31"))
+        backup = self.client.get("/api/v1/settings/export").json()
+        restored = self.client.post("/api/v1/settings/import", json=backup)
+        self.assertEqual(restored.status_code, 200, restored.text)
+        self.assertEqual(self.overview(2037)["recoverable_total"], "123.00")
+
+    def test_cost_rules_are_not_offered_as_undated_invoices(self) -> None:
+        rule = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1, "expense_category": "Verwaltung",
+            "amount": "100.00", "allocation_method": "area", "charge_type": "monthly",
+            "period_start": "2038-01-01",
+        }).json()
+        self.assertNotIn(rule["id"], {row["expense_id"] for row in self.overview()["missing_booking_dates"]})
+        rejected = self.client.patch(f"/api/v1/expenses/{rule['id']}/booking-date", json={"booking_date": "2038-01-15"})
+        self.assertEqual(rejected.status_code, 422, rejected.text)
+        invoice = self.client.post("/api/v1/expenses", json={
+            "object_type": "property", "object_id": 1, "expense_category": "Versicherung",
+            "amount": "123.00", "allocation_method": "area", "charge_type": "total",
+            "period_start": "2038-01-01", "period_end": "2038-12-31",
+        }).json()
+        invalid = self.client.patch(f"/api/v1/expenses/{invoice['id']}/booking-date", json={"booking_date": "2038-02-30"})
+        self.assertEqual(invalid.status_code, 422, invalid.text)
+        self.assertIn(invoice["id"], {row["expense_id"] for row in self.overview()["missing_booking_dates"]})
+
     def test_unrelated_objects_are_not_included_and_dated_nk_invoices_follow_hierarchy(self) -> None:
         building = self.client.post("/api/v1/buildings", json={
             "name": "Haus A", "street": "Lindenweg 12", "city": "Berlin", "postal_code": "10439",

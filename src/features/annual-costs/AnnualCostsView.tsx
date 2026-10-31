@@ -2,12 +2,13 @@ import { useEffect, useState, type FormEvent } from 'react';
 import { useAnnualCosts } from './useAnnualCosts';
 import { targetOptions } from '../asset-registry/targetOptions';
 import type { RentalTarget } from '../asset-registry/targetOptions';
+import { UndatedInvoices } from './UndatedInvoices';
 
 export function AnnualCostsView() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [target, setTarget] = useState<RentalTarget | null>(null);
   const [bookingTarget, setBookingTarget] = useState('');
-  const { assets, nkExpenses, overview, error, loading, create, update, refresh } = useAnnualCosts(year, target);
+  const { assets, nkExpenses, overview, error, loading, create, update, completeDate, refresh } = useAnnualCosts(year, target);
   const targets = targetOptions(assets);
   const selectedTarget = target ? `${target.object_type}:${target.object_id}` : '';
   const [adding, setAdding] = useState(false);
@@ -107,6 +108,7 @@ export function AnnualCostsView() {
         </tr>)}</tbody>
       </table></div>
       {!overview.positions.length && <p>Keine Kostenbuchungen für dieses Jahr.</p>}
+      <UndatedInvoices invoices={overview.missing_booking_dates} targets={targets} onComplete={completeDate} />
     </>}
   </section>;
 }

@@ -126,6 +126,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/expenses/{expense_id}/booking-date": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Complete Invoice Booking Date */
+        patch: operations["cost_bookings_complete_invoice_booking_date"];
+        trace?: never;
+    };
     "/api/v1/yearly-costs": {
         parameters: {
             query?: never;
@@ -1794,6 +1811,24 @@ export interface components {
              */
             sslmode: string;
         };
+        /** InvoiceBookingDateResponse */
+        InvoiceBookingDateResponse: {
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+            /** Expense Id */
+            expense_id: number;
+        };
+        /** InvoiceBookingDateWrite */
+        InvoiceBookingDateWrite: {
+            /**
+             * Booking Date
+             * Format: date
+             */
+            booking_date: string;
+        };
         /** LeaseResponse */
         LeaseResponse: {
             /** Id */
@@ -2420,6 +2455,29 @@ export interface components {
             /** Alternate City */
             alternate_city?: string | null;
         };
+        /** UndatedCostPosition */
+        UndatedCostPosition: {
+            /** Amount */
+            amount: string;
+            /** Expense Id */
+            expense_id: number;
+            /**
+             * Object Type
+             * @enum {string}
+             */
+            object_type: "property" | "building" | "unit" | "room";
+            /** Object Id */
+            object_id: number;
+            /** Label */
+            label: string;
+            /**
+             * Period Start
+             * Format: date
+             */
+            period_start: string;
+            /** Period End */
+            period_end: string | null;
+        };
         /** UnitResponse */
         UnitResponse: {
             /** Building Id */
@@ -2495,6 +2553,8 @@ export interface components {
             non_recoverable_total: string;
             /** Positions */
             positions: components["schemas"]["AnnualCostPosition"][];
+            /** Missing Booking Dates */
+            missing_booking_dates: components["schemas"]["UndatedCostPosition"][];
         };
     };
     responses: never;
@@ -2812,6 +2872,41 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["CostBookingResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    cost_bookings_complete_invoice_booking_date: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                expense_id: number;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InvoiceBookingDateWrite"];
+            };
+        };
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["InvoiceBookingDateResponse"];
                 };
             };
             /** @description Unprocessable Content */

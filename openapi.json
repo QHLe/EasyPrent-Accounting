@@ -465,6 +465,59 @@
         }
       }
     },
+    "/api/v1/expenses/{expense_id}/booking-date": {
+      "patch": {
+        "tags": [
+          "Cost bookings"
+        ],
+        "summary": "Complete Invoice Booking Date",
+        "operationId": "cost_bookings_complete_invoice_booking_date",
+        "parameters": [
+          {
+            "name": "expense_id",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "integer",
+              "exclusiveMinimum": 0,
+              "title": "Expense Id"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceBookingDateWrite"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/InvoiceBookingDateResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            },
+            "description": "Unprocessable Content"
+          }
+        }
+      }
+    },
     "/api/v1/yearly-costs": {
       "get": {
         "tags": [
@@ -5823,6 +5876,41 @@
         ],
         "title": "GnuCashSettingsWrite"
       },
+      "InvoiceBookingDateResponse": {
+        "properties": {
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          },
+          "expense_id": {
+            "type": "integer",
+            "title": "Expense Id"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "booking_date",
+          "expense_id"
+        ],
+        "title": "InvoiceBookingDateResponse"
+      },
+      "InvoiceBookingDateWrite": {
+        "properties": {
+          "booking_date": {
+            "type": "string",
+            "format": "date",
+            "title": "Booking Date"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "booking_date"
+        ],
+        "title": "InvoiceBookingDateWrite"
+      },
       "LeaseResponse": {
         "properties": {
           "id": {
@@ -7835,6 +7923,65 @@
         ],
         "title": "TenantWrite"
       },
+      "UndatedCostPosition": {
+        "properties": {
+          "amount": {
+            "type": "string",
+            "title": "Amount"
+          },
+          "expense_id": {
+            "type": "integer",
+            "title": "Expense Id"
+          },
+          "object_type": {
+            "type": "string",
+            "enum": [
+              "property",
+              "building",
+              "unit",
+              "room"
+            ],
+            "title": "Object Type"
+          },
+          "object_id": {
+            "type": "integer",
+            "title": "Object Id"
+          },
+          "label": {
+            "type": "string",
+            "title": "Label"
+          },
+          "period_start": {
+            "type": "string",
+            "format": "date",
+            "title": "Period Start"
+          },
+          "period_end": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Period End"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "amount",
+          "expense_id",
+          "object_type",
+          "object_id",
+          "label",
+          "period_start",
+          "period_end"
+        ],
+        "title": "UndatedCostPosition"
+      },
       "UnitResponse": {
         "properties": {
           "building_id": {
@@ -8090,6 +8237,13 @@
             },
             "type": "array",
             "title": "Positions"
+          },
+          "missing_booking_dates": {
+            "items": {
+              "$ref": "#/components/schemas/UndatedCostPosition"
+            },
+            "type": "array",
+            "title": "Missing Booking Dates"
           }
         },
         "additionalProperties": false,
@@ -8100,7 +8254,8 @@
           "object_id",
           "recoverable_total",
           "non_recoverable_total",
-          "positions"
+          "positions",
+          "missing_booking_dates"
         ],
         "title": "YearlyCostsResponse"
       }
