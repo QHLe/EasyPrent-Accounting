@@ -81,7 +81,7 @@ describe('AnnualCostsView', () => {
     });
     act(() => {
       fill(field('Bezeichnung'), 'Reparatur');
-      fill(field('Buchungsdatum'), '2026-01-15');
+      fill(field('Rechnungsdatum'), '2026-01-15');
       fill(field('Betrag'), '1000.00');
     });
     await act(async () => {
@@ -101,7 +101,7 @@ describe('AnnualCostsView', () => {
     });
     act(() => {
       fill(field('Bezeichnung'), 'Reparatur');
-      fill(field('Buchungsdatum'), '2026-01-15');
+      fill(field('Rechnungsdatum'), '2026-01-15');
       fill(field('Betrag'), '1000.00');
       const recoverable = Array.from(container.querySelectorAll('label')).find(item => item.textContent?.startsWith('Umlagefähigkeit'))?.querySelector('select');
       if (!recoverable) throw new Error('Missing recoverability field');
@@ -135,7 +135,7 @@ describe('AnnualCostsView', () => {
     });
     act(() => {
       fill(field('Bezeichnung'), 'Reparatur');
-      fill(field('Buchungsdatum'), '2026-01-15');
+      fill(field('Rechnungsdatum'), '2026-01-15');
       fill(field('Betrag'), '1000.00');
     });
     await act(async () => {

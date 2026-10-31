@@ -25,6 +25,13 @@ Schemaänderung eine nummerierte Migration in `schema_runner.py` ergänzen
 und Erfolg sowie Rollback mit einer temporären SQLite-Datenbank prüfen.
 Legacy-Fingerprints nur nach eigener Datenmigrationsentscheidung erweitern.
 
+Die gemeinsame Erfassung unter „Kosten erfassen“ liegt in
+`src/features/expenses/CostEntryForm.tsx`. Die Formulare für Kostenbuchungen und
+Abschreibung werden mit den jeweiligen Fachansichten geteilt. Bei Änderungen
+an Rechnungsdatum oder Nutzungsdauer deshalb auch die UI-Tests für Jahreskosten
+und Abschreibung ausführen. Die drei Kostentypen verwenden ihre vorhandenen
+HTTP-Verträge; die gemeinsame Erfassung benötigt keine zusätzliche Migration.
+
 ## Paket und Installation
 
 Das Python-Wheel wird aus einem isolierten Snapshot gebaut; ein vorhandenes

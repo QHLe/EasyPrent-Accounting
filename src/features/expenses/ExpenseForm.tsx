@@ -21,15 +21,16 @@ function targetOptions(assets: Assets) {
   ];
 }
 
-export function ExpenseForm({ initial, assets, meters, onSave, onCancel, onArchive }: Readonly<{
+export function ExpenseForm({ initial, assets, meters, defaultTarget = '', onSave, onCancel, onArchive }: Readonly<{
   initial?: Expense;
   assets: Assets;
   meters: Meter[];
+  defaultTarget?: string;
   onSave: (value: ExpenseWrite) => Promise<void>;
   onCancel: () => void;
   onArchive?: () => Promise<void>;
 }>) {
-  const [target, setTarget] = useState(initial ? `${initial.object_type}:${initial.object_id}` : '');
+  const [target, setTarget] = useState(initial ? `${initial.object_type}:${initial.object_id}` : defaultTarget);
   const [category, setCategory] = useState(initial?.expense_category ?? '');
   const [label, setLabel] = useState(initial?.label ?? '');
   const [beneficiary, setBeneficiary] = useState(initial?.beneficiary_name ?? '');

@@ -62,6 +62,27 @@ Python-Paket ausgeliefert. [Architektur](Structure.md) und
 [Wartung](docs/maintenance.md) beschreiben die Modulgrenzen und
 Typgenerierung.
 
+## Kosten erfassen
+
+Unter **Kostenverwaltung → Kosten → Kosten erfassen** wird zuerst der
+**Kostentyp** ausgewählt:
+
+- **Umlagefähige Kosten**: Erfassung mit Kostenart, Empfänger,
+  Verteilerschlüssel und Abrechnungsart für die Nebenkostenabrechnung.
+- **Nicht umlagefähige Kosten**: Zielobjekt, Bezeichnung, Rechnungsdatum und
+  Betrag eingeben. Das Rechnungsdatum wird zugleich als Buchungsdatum
+  gespeichert und bestimmt das Buchungsjahr in den Jahreskosten.
+- **AfA-Kosten**: Ein eigener Abschreibungsposten wird mit Zielobjekt,
+  Objektname, Anschaffungskosten, abschreibbarem Anteil, Inbetriebnahme und
+  **Nutzungsdauer in Jahren** angelegt. Die Dauer ist eine Pflichtangabe ohne
+  vorbelegten Wert. Die lineare Abschreibung beginnt im Monat der Inbetriebnahme.
+
+Nach dem Speichern führen Links zu **Jahreskosten** beziehungsweise
+**Abschreibungen**. Ein AfA-Posten über 6.000 EUR mit fünf Jahren Nutzungsdauer
+und Inbetriebnahme am 15. Juni 2026 ergibt 700 EUR für 2026, je 1.200 EUR für
+2027 bis 2030 und 500 EUR für 2031. Die Anschaffung wird nicht zusätzlich als
+Kostenbuchung angelegt.
+
 ## Jahreskosten nach Buchungsjahr
 
 Unter **Kostenverwaltung → Jahreskosten** werden tatsächliche Rechnungen mit
@@ -95,8 +116,8 @@ Einmalige Altkosten ohne Buchungsdatum stehen in einer eigenen Liste
 zählt die Rechnung im entsprechenden Buchungsjahr. Der bisherige
 Leistungszeitraum bleibt erhalten; Kostenregeln stehen nicht in dieser Liste.
 
-Abschreibungsobjekte werden unter **Abschreibungen → AfA-Objekt erfassen** direkt
-einer Anlage, einem Gebäude, einer Wohnung oder einem Zimmer zugeordnet. Die
+Abschreibungsobjekte können auch unter **Abschreibungen → AfA-Objekt erfassen**
+direkt einer Anlage, einem Gebäude, einer Wohnung oder einem Zimmer zugeordnet werden. Die
 Jahreskostenübersicht übernimmt deren automatisch berechnete lineare,
 monatsgenaue Jahreswerte einschließlich der Unterobjekte. Beispielsweise ergeben
 6.000 EUR Abschreibungsbasis über zehn Jahre in einem vollen Jahr 600 EUR AfA.

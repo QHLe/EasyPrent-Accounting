@@ -561,7 +561,8 @@ Mietverträgen, Nebenkosten und abschreibungsrelevanten Objektdaten.
 ## Jahreskosten nach Buchungsjahr
 
 Die Anforderungen dieses Abschnitts konkretisieren
-[PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2).
+[PRD #2](https://github.com/QHLe/EasyPrent-Accounting/issues/2) und die
+[gemeinsame Kostenerfassung #8](https://github.com/QHLe/EasyPrent-Accounting/issues/8).
 Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
 
 - `REQ-COST-001`
@@ -629,6 +630,33 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   älterer Sicherungen erhalten; neue direkte Zuordnungen überstehen den
   Sicherungs-Rundlauf.
 
+- `REQ-COST-012`
+  Unter „Kostenverwaltung → Kosten → Kosten erfassen“ muss der Nutzer zwischen
+  AfA-Kosten, umlagefähigen Kosten und nicht umlagefähigen Kosten wählen können.
+  Das Formular zeigt die zum gewählten Typ gehörenden Felder. Umlagefähige Kosten
+  verwenden die vorhandenen NK-Abrechnungsfelder. Der bereits gewählte
+  Objektfilter wird als Ziel vorbelegt.
+
+- `REQ-COST-013`
+  Bei nicht umlagefähigen Kosten muss das Formular ein Rechnungsdatum abfragen
+  und dieses unmittelbar als Buchungsdatum speichern. Dieselbe Datumsregel gilt
+  beim Erfassen und Bearbeiten in den Jahreskosten. Ein zweites, abweichendes
+  Buchungsdatum wird nicht abgefragt.
+
+- `REQ-COST-014`
+  AfA-Kosten müssen einen eigenständigen Abschreibungsposten mit direktem
+  Zielobjekt, Objektname, Anschaffungskosten, abschreibbarem Anteil, Inbetriebnahme
+  und Nutzungsdauer erzeugen. Die Nutzungsdauer in ganzen Jahren muss ohne
+  vorbelegten Wert eingegeben werden. Beginn und Ende folgen der bestehenden
+  monatsgenauen linearen Berechnung; die Anschaffungskosten werden nicht zusätzlich
+  als Kostenbuchung angelegt. Die direkte AfA-Erfassung verwendet dieselben Felder.
+
+- `REQ-COST-015`
+  Nach erfolgreicher Erfassung müssen eine Erfolgsmeldung und bei nicht
+  umlagefähigen Kosten beziehungsweise AfA ein Zugang zu Jahreskosten
+  beziehungsweise Abschreibungen erscheinen. Bei einem Speicherfehler bleiben
+  die Eingaben erhalten und eine erneute Speicherung ist möglich.
+
 ### Abnahme Jahreskosten
 
 - `ACC-COST-001`
@@ -643,6 +671,13 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   sowie in einem vollen Jahr 600 EUR. Die Jahresübersicht zeigt diese Werte
   getrennt von Buchungen und ordnet sie ohne doppelte Anschaffungskosten dem
   direkten Ziel und seinen übergeordneten Auswertungen zu.
+- `ACC-COST-003`
+  Gezielte UI-Tests erfassen über „Kosten erfassen“ alle drei Kostentypen.
+  Eine nicht umlagefähige Rechnung vom 31. Dezember 2025 über 420,50 EUR wird
+  mit genau diesem Buchungsdatum erfasst. Ein AfA-Posten über 6.000 EUR erhält
+  die ausdrücklich eingegebene Nutzungsdauer von fünf Jahren und den Beginn
+  am 15. Juni 2026, ohne eine zusätzliche Kostenbuchung zu erzeugen. Ein
+  Speicherfehler lässt die Angaben für eine erneute Speicherung stehen.
 
 ## Offene Fachfragen
 

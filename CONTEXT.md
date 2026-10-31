@@ -19,7 +19,11 @@ Eine Kostenbuchung, deren Betrag für die Umlage auf Mieter vorgesehen ist.
 
 **Nicht umlagefähige Kostenbuchung**:
 Eine Kostenbuchung, deren Betrag der Vermieter trägt und die nicht in die
-Nebenkostenabrechnung eingeht.
+Nebenkostenabrechnung eingeht. Ihr Buchungsdatum entspricht dem Rechnungsdatum.
+
+**Rechnungsdatum**:
+Das Datum der Rechnung; bei nicht umlagefähigen Kosten zugleich das maßgebliche
+Buchungsdatum für die Jahreskosten.
 
 **Kostenregel**:
 Eine Berechnungsvorschrift für wiederkehrende Kosten, beispielsweise einen

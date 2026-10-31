@@ -1,10 +1,12 @@
 import { Fragment, useState } from 'react';
 import type { components } from '../../api/schema';
+import { apiClient } from '../../api/client';
 import { useGlobalMessages } from '../../app/AppShell';
 import { useDeleteActions } from '../settings';
 import { LinkedDocumentsPanel } from '../linked-documents';
 import { expenseOverlapsYear } from './expenseFilterModel';
 import { ExpenseForm } from './ExpenseForm';
+import { CostEntryForm } from './CostEntryForm';
 import { ExpenseDevelopmentChart } from './ExpenseDevelopmentChart';
 import { useExpenses } from './useExpenses';
 
@@ -20,6 +22,7 @@ export function ExpensesView() {
   const [year, setYear] = useState(String(new Date().getFullYear()));
   const [showArchived, setShowArchived] = useState(false);
   const [documentExpenseId, setDocumentExpenseId] = useState<number | null>(null);
+  const [entryResult, setEntryResult] = useState<{ text: string; href: string; link: string } | null>(null);
 
   if (loading && !expenses) return <p>Lade Kosten…</p>;
   if (error && !expenses) return <div className="message error" role="alert">{error} <button onClick={() => void refresh()}>Erneut laden</button></div>;
@@ -54,10 +57,17 @@ export function ExpensesView() {
       </select></label>
       <label>Jahr<input type="number" min="1900" max="9998" value={year} onChange={event => setYear(event.target.value)} /></label>
       <label><input type="checkbox" checked={showArchived} onChange={event => setShowArchived(event.target.checked)} /> Archivierte anzeigen</label>
-      <button className="button" onClick={() => setEditing('new')}>Kosten erfassen</button>
+      <button className="button" onClick={() => { setEditing('new'); setEntryResult(null); }}>Kosten erfassen</button>
     </div>
-    {editing === 'new' && <ExpenseForm assets={assets} meters={metering.meters} onCancel={() => setEditing(null)} onSave={async body => {
-      await create(body); setEditing(null); showMessage({ type: 'success', text: 'Kosten erfasst.' });
+    {entryResult && <p role="status">{entryResult.text} <a href={entryResult.href}>{entryResult.link}</a></p>}
+    {editing === 'new' && <CostEntryForm assets={assets} meters={metering.meters} nkExpenses={expenses.expenses} defaultTarget={target} onCancel={() => setEditing(null)} onSaveExpense={async body => {
+      await create(body); setEditing(null); showMessage({ type: 'success', text: 'Umlagefähige Kosten erfasst.' });
+    }} onSaveBooking={async body => {
+      await apiClient.POST('/api/v1/cost-bookings', { body }); setEditing(null);
+      setEntryResult({ text: 'Nicht umlagefähige Kosten erfasst.', href: '#annual-costs', link: 'In Jahreskosten anzeigen' });
+    }} onSaveDepreciation={async body => {
+      await apiClient.POST('/api/v1/depreciation/assets', { body }); setEditing(null);
+      setEntryResult({ text: 'AfA-Posten erfasst.', href: '#depreciation', link: 'In Abschreibungen anzeigen' });
     }} />}
     <ExpenseDevelopmentChart year={Number(year) || new Date().getFullYear()} category={category || null} target={target || null} revision={expenses} />
     <div className="settlement-table-scroll"><table className="data-table">

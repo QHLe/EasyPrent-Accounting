@@ -1,87 +1,45 @@
-import { useEffect, useState, type FormEvent } from 'react';
+import { useEffect, useState } from 'react';
+import type { components } from '../../api/schema';
 import { useAnnualCosts } from './useAnnualCosts';
 import { targetOptions, type RentalTarget } from '../asset-registry';
 import { UndatedInvoices } from './UndatedInvoices';
+import { CostBookingForm } from './CostBookingForm';
+
+type Position = components['schemas']['YearlyCostsResponse']['positions'][number];
 
 export function AnnualCostsView() {
   const [year, setYear] = useState(new Date().getFullYear());
   const [target, setTarget] = useState<RentalTarget | null>(null);
-  const [bookingTarget, setBookingTarget] = useState('');
   const { assets, nkExpenses, overview, error, loading, create, update, completeDate, refresh } = useAnnualCosts(year, target);
   const targets = targetOptions(assets);
   const selectedTarget = target ? `${target.object_type}:${target.object_id}` : '';
-  const [adding, setAdding] = useState(false);
-  const [label, setLabel] = useState('');
-  const [bookingDate, setBookingDate] = useState('');
-  const [amount, setAmount] = useState('');
-  const [recoverable, setRecoverable] = useState(false);
-  const [expenseId, setExpenseId] = useState('');
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [saving, setSaving] = useState(false);
-  const [formError, setFormError] = useState<string | null>(null);
+  const [editing, setEditing] = useState<Position | 'new' | null>(null);
   const [message, setMessage] = useState('');
 
   useEffect(() => {
     if (target === null) setTarget(targetOptions(assets)[0] ?? null);
   }, [assets, target]);
 
-  const submit = async (event: FormEvent) => {
-    event.preventDefault();
-    const destination = targets.find(option => option.value === bookingTarget);
-    if (!destination) return;
-    setSaving(true);
-    setFormError(null);
-    try {
-      const body = { object_type: destination.object_type, object_id: destination.object_id, label: label.trim(),
-        booking_date: bookingDate, amount, is_recoverable: recoverable,
-        ...(expenseId ? { expense_id: Number(expenseId) } : {}) };
-      if (editingId === null) await create(body);
-      else await update(editingId, body);
-      setAdding(false); setLabel(''); setBookingDate(''); setAmount('');
-      setExpenseId(''); setEditingId(null);
-      setMessage('Kostenbuchung gespeichert.');
-    } catch (cause) {
-      setFormError(cause instanceof Error ? cause.message : String(cause));
-    } finally { setSaving(false); }
-  };
-
   return <section className="panel panel-wide">
     <h2>Jahreskosten nach Buchungsjahr</h2>
     <div className="inline-form">
       <label>Jahr<input type="number" min="1900" max="9998" value={year} onChange={event => setYear(Number(event.target.value))} /></label>
-      <label>Zielobjekt<select value={selectedTarget} onChange={event => { setTarget(targets.find(option => option.value === event.target.value) ?? null); setAdding(false); }}>
+      <label>Zielobjekt<select value={selectedTarget} onChange={event => { setTarget(targets.find(option => option.value === event.target.value) ?? null); setEditing(null); }}>
         <option value="" disabled>Zielobjekt wählen</option>
         {targets.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
       </select></label>
-      <button className="button" disabled={!target} onClick={() => {
-        setAdding(true); setEditingId(null); setLabel(''); setBookingDate(''); setAmount('');
-        setBookingTarget(selectedTarget);
-        setExpenseId(''); setRecoverable(false); setFormError(null);
-      }}>Kostenbuchung erfassen</button>
+      <button className="button" disabled={!target} onClick={() => setEditing('new')}>Kostenbuchung erfassen</button>
     </div>
     <p>Rechnungen zählen vollständig im Buchungsjahr. Die NK-Abrechnung verwendet weiterhin ihre bisherigen Kostenpositionen.</p>
     {message && <p role="status">{message}</p>}
     {error && <p role="alert" className="message error">{error} <button onClick={refresh}>Erneut laden</button></p>}
-    {adding && <form className="panel" onSubmit={event => void submit(event)}>
-      <div className="form-grid">
-        <label>Zielobjekt der Buchung<select required value={bookingTarget} onChange={event => setBookingTarget(event.target.value)}>
-          {targets.map(option => <option key={option.value} value={option.value}>{option.label}</option>)}
-        </select></label>
-        <label>Bezeichnung<input required value={label} onChange={event => setLabel(event.target.value)} /></label>
-        <label>Buchungsdatum<input required type="date" value={bookingDate} onChange={event => setBookingDate(event.target.value)} /></label>
-        <label>Betrag (EUR)<input required type="number" step="0.01" value={amount} onChange={event => setAmount(event.target.value)} /></label>
-        <label>Umlagefähigkeit<select value={recoverable ? 'yes' : 'no'} onChange={event => setRecoverable(event.target.value === 'yes')}>
-          <option value="no">Nicht umlagefähig</option><option value="yes">Umlagefähig</option>
-        </select></label>
-        <label>NK-Kostenposition (optional)<select value={expenseId} onChange={event => setExpenseId(event.target.value)}>
-          <option value="">Keine Zuordnung</option>
-          {nkExpenses.map(expense => <option key={expense.id} value={expense.id}>{expense.label} (#{expense.id})</option>)}
-        </select></label>
-      </div>
-      {formError && <p role="alert" className="message error">{formError}</p>}
-      <div className="actions"><button className="button" disabled={saving} type="submit">Speichern</button>
-        <button type="button" className="button button-outline" disabled={saving} onClick={() => setAdding(false)}>Abbrechen</button></div>
-    </form>}
+    {editing && assets && <CostBookingForm key={editing === 'new' ? 'new' : editing.source_id}
+      assets={assets} nkExpenses={nkExpenses} defaultTarget={selectedTarget}
+      initial={editing === 'new' ? undefined : editing} onCancel={() => setEditing(null)} onSave={async body => {
+        if (editing === 'new') await create(body);
+        else await update(editing.source_id, body);
+        setEditing(null); setMessage('Kostenbuchung gespeichert.');
+      }} />}
     {loading && <p>Lade Jahreskosten…</p>}
     {assets && !targets.length && <p>Bitte zuerst ein Mietobjekt anlegen.</p>}
     {overview && <>
@@ -96,12 +54,7 @@ export function AnnualCostsView() {
           <td>{position.is_recoverable ? 'Umlagefähig' : 'Nicht umlagefähig'}</td>
           <td>{position.source === 'booking' ? 'Kostenbuchung' : 'Bestehende NK-Kostenposition'}</td>
           <td>{position.expense_id ? `${nkExpenses.find(expense => expense.id === position.expense_id)?.label ?? 'NK-Kostenposition'} (#${position.expense_id})` : '—'}</td>
-          <td>{position.source === 'booking' && <button type="button" className="button button-small button-outline" onClick={() => {
-            setEditingId(position.source_id); setLabel(position.label); setBookingDate(position.booking_date);
-            setAmount(position.amount); setRecoverable(position.is_recoverable); setExpenseId(String(position.expense_id ?? ''));
-            setBookingTarget(`${position.object_type}:${position.object_id}`);
-            setFormError(null); setAdding(true);
-          }}>Buchung bearbeiten</button>}</td>
+          <td>{position.source === 'booking' && <button type="button" className="button button-small button-outline" onClick={() => setEditing(position)}>Buchung bearbeiten</button>}</td>
         </tr>)}</tbody>
       </table></div>
       {!overview.positions.length && <p>Keine Kostenbuchungen für dieses Jahr.</p>}
