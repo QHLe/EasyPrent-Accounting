@@ -43,7 +43,15 @@ Bei Legacy-Daten führt es eine vollständige Migrationsprobe durch und
 behält deren verifizierte Sicherung und JSON-Bericht; es aktiviert keine
 Datenbank und installiert keinen Dienst. Anschließend die
 [Migrationsanleitung](migration-and-restore.md) befolgen. `./install.sh`
-installiert erst, wenn die Datenbank neu oder v1 ist.
+installiert erst, wenn die Datenbank neu oder in einem bekannten versionierten
+Schema vorliegt. Der Preflight verändert diese Datenbank nicht. Beim Start
+werden bekannte ältere Versionen transaktional auf Schema 4 erweitert.
+
+Schema 4 enthält die tatsächlichen Kostenbuchungen, ihre optionalen
+NK-Zuordnungen und die direkten Abschreibungsziele auf allen vier Objektebenen.
+Portable Sicherungen verwenden dafür Format 5; ältere Sicherungsformate bleiben
+importierbar. Der Legacy-Cutover erzeugt weiterhin den eingefrorenen v1-Stand,
+der beim anschließenden Start über den Migrationsrunner aktualisiert wird.
 
 Der Checkout muss einem nicht privilegierten Unix-Benutzer gehören; er ist
 zugleich Laufzeitbenutzer und Eigentümer von `.venv` und der Standarddatenbank
