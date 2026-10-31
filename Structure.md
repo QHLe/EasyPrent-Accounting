@@ -56,9 +56,12 @@ automatisch auf Unterobjekte verteilt.
 `expenses/CostEntryForm` bündelt die Erfassung der drei Kostentypen. Umlagefähige
 Kosten verwenden `ExpenseForm`; nicht umlagefähige Kosten verwenden das über
 `annual-costs/index.ts` veröffentlichte `CostBookingForm`. Dieses Formular dient
-auch der Bearbeitung in der Jahresübersicht und speichert bei nicht umlagefähigen
+der Bearbeitung in der Jahresübersicht und speichert bei nicht umlagefähigen
 Kosten das Rechnungsdatum als Buchungsdatum. `DepreciationForm` wird über
-`depreciation/index.ts` eingebunden und von beiden AfA-Einstiegen verwendet.
+`depreciation/index.ts` in die zentrale Kostenerfassung eingebunden.
+Neue Kosten werden ausschließlich dort angelegt. Jahreskosten und Abschreibungen
+laden vorhandene Positionen und Jahreswerte; ihre Hooks enthalten keine
+zusätzlichen Neuanlageaktionen.
 
 Die Jahresübersicht konsumiert die vorhandene Abschreibungsberechnung mit
 demselben Objektumfang und einem eigenen Summenbereich. Abschreibungsobjekte

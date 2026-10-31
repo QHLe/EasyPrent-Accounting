@@ -48,10 +48,6 @@ export function useAnnualCosts(year: number, target: RentalTarget | null) {
   }, [year, objectType, objectId, revision]);
 
   const refresh = () => setRevision(value => value + 1);
-  const create = async (body: BookingWrite) => {
-    await apiClient.POST('/api/v1/cost-bookings', { body });
-    refresh();
-  };
   const update = async (id: number, body: BookingWrite) => {
     await apiClient.PUT('/api/v1/cost-bookings/{booking_id}', { params: { path: { booking_id: id } }, body });
     refresh();
@@ -62,5 +58,5 @@ export function useAnnualCosts(year: number, target: RentalTarget | null) {
     });
     refresh();
   };
-  return { assets, nkExpenses, overview, error, loading, create, update, completeDate, refresh };
+  return { assets, nkExpenses, overview, error, loading, update, completeDate, refresh };
 }

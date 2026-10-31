@@ -633,6 +633,10 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
 - `REQ-COST-012`
   Unter „Kostenverwaltung → Kosten → Kosten erfassen“ muss der Nutzer zwischen
   AfA-Kosten, umlagefähigen Kosten und nicht umlagefähigen Kosten wählen können.
+  Dies ist der einzige Einstieg zum Anlegen neuer Kosten aller drei Typen.
+  Jahreskosten und Abschreibungen besitzen keine zusätzlichen Erfassungsbuttons
+  oder Neuanlageformulare; die Bearbeitung bestehender Kostenbuchungen bleibt
+  in den Jahreskosten verfügbar.
   Das Formular zeigt die zum gewählten Typ gehörenden Felder. Umlagefähige Kosten
   verwenden die vorhandenen NK-Abrechnungsfelder. Der bereits gewählte
   Objektfilter wird als Ziel vorbelegt.
@@ -640,8 +644,8 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
 - `REQ-COST-013`
   Bei nicht umlagefähigen Kosten muss das Formular ein Rechnungsdatum abfragen
   und dieses unmittelbar als Buchungsdatum speichern. Dieselbe Datumsregel gilt
-  beim Erfassen und Bearbeiten in den Jahreskosten. Ein zweites, abweichendes
-  Buchungsdatum wird nicht abgefragt.
+  bei der zentralen Erfassung und beim Bearbeiten in den Jahreskosten. Ein
+  zweites, abweichendes Buchungsdatum wird nicht abgefragt.
 
 - `REQ-COST-014`
   AfA-Kosten müssen einen eigenständigen Abschreibungsposten mit direktem
@@ -649,7 +653,8 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   und Nutzungsdauer erzeugen. Die Nutzungsdauer in ganzen Jahren muss ohne
   vorbelegten Wert eingegeben werden. Beginn und Ende folgen der bestehenden
   monatsgenauen linearen Berechnung; die Anschaffungskosten werden nicht zusätzlich
-  als Kostenbuchung angelegt. Die direkte AfA-Erfassung verwendet dieselben Felder.
+  als Kostenbuchung angelegt. Die Abschreibungsansicht zeigt die vorhandenen
+  Posten und Jahrespläne.
 
 - `REQ-COST-015`
   Nach erfolgreicher Erfassung müssen eine Erfolgsmeldung und bei nicht
@@ -678,6 +683,9 @@ Die NK-Kostenpositionen bleiben die Grundlage der Nebenkostenabrechnung.
   die ausdrücklich eingegebene Nutzungsdauer von fünf Jahren und den Beginn
   am 15. Juni 2026, ohne eine zusätzliche Kostenbuchung zu erzeugen. Ein
   Speicherfehler lässt die Angaben für eine erneute Speicherung stehen.
+  Jahreskosten und Abschreibungen zeigen bestehende Positionen ohne zusätzliche
+  Neuanlagebuttons. Die Bearbeitung bestehender Kostenbuchungen einschließlich
+  Rechnungsdatum und NK-Zuordnung bleibt möglich.
 
 ## Offene Fachfragen
 

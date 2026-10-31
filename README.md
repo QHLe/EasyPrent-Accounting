@@ -77,6 +77,11 @@ Unter **Kostenverwaltung → Kosten → Kosten erfassen** wird zuerst der
   **Nutzungsdauer in Jahren** angelegt. Die Dauer ist eine Pflichtangabe ohne
   vorbelegten Wert. Die lineare Abschreibung beginnt im Monat der Inbetriebnahme.
 
+Neue Kosten aller drei Typen werden ausschließlich über **Kosten erfassen**
+angelegt. **Jahreskosten** und **Abschreibungen** zeigen die vorhandenen
+Positionen und Jahreswerte; bestehende Kostenbuchungen lassen sich in den
+Jahreskosten weiterhin bearbeiten.
+
 Nach dem Speichern führen Links zu **Jahreskosten** beziehungsweise
 **Abschreibungen**. Ein AfA-Posten über 6.000 EUR mit fünf Jahren Nutzungsdauer
 und Inbetriebnahme am 15. Juni 2026 ergibt 700 EUR für 2026, je 1.200 EUR für
@@ -85,9 +90,9 @@ Kostenbuchung angelegt.
 
 ## Jahreskosten nach Buchungsjahr
 
-Unter **Kostenverwaltung → Jahreskosten** werden tatsächliche Rechnungen mit
-Buchungsdatum, Bezeichnung und EUR-Gesamtbetrag manuell einer Anlage, einem
-Gebäude, einer Wohnung oder einem Zimmer zugeordnet.
+Unter **Kostenverwaltung → Jahreskosten** werden erfasste Rechnungen mit
+Buchungsdatum, Bezeichnung, EUR-Gesamtbetrag und Zuordnung zu einer Anlage,
+einem Gebäude, einer Wohnung oder einem Zimmer angezeigt.
 Jede Buchung ist vollständig umlagefähig oder vollständig nicht umlagefähig;
 eine Teilaufteilung ist im ersten Schritt nicht vorgesehen. Die Übersicht zeigt
 umlagefähige Kosten, nicht umlagefähige Kosten und Abschreibungen getrennt für
@@ -116,10 +121,9 @@ Einmalige Altkosten ohne Buchungsdatum stehen in einer eigenen Liste
 zählt die Rechnung im entsprechenden Buchungsjahr. Der bisherige
 Leistungszeitraum bleibt erhalten; Kostenregeln stehen nicht in dieser Liste.
 
-Abschreibungsobjekte können auch unter **Abschreibungen → AfA-Objekt erfassen**
-direkt einer Anlage, einem Gebäude, einer Wohnung oder einem Zimmer zugeordnet werden. Die
-Jahreskostenübersicht übernimmt deren automatisch berechnete lineare,
-monatsgenaue Jahreswerte einschließlich der Unterobjekte. Beispielsweise ergeben
+Unter **Abschreibungen** stehen die bereits erfassten Abschreibungsobjekte und
+ihr Jahresplan. Die Jahreskostenübersicht übernimmt deren automatisch berechnete
+lineare, monatsgenaue Jahreswerte einschließlich der Unterobjekte. Beispielsweise ergeben
 6.000 EUR Abschreibungsbasis über zehn Jahre in einem vollen Jahr 600 EUR AfA.
 Die Anschaffungssumme wird nicht zusätzlich als Jahreskostenposten angelegt.
 

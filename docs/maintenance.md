@@ -26,9 +26,11 @@ und Erfolg sowie Rollback mit einer temporären SQLite-Datenbank prüfen.
 Legacy-Fingerprints nur nach eigener Datenmigrationsentscheidung erweitern.
 
 Die gemeinsame Erfassung unter „Kosten erfassen“ liegt in
-`src/features/expenses/CostEntryForm.tsx`. Die Formulare für Kostenbuchungen und
-Abschreibung werden mit den jeweiligen Fachansichten geteilt. Bei Änderungen
-an Rechnungsdatum oder Nutzungsdauer deshalb auch die UI-Tests für Jahreskosten
+`src/features/expenses/CostEntryForm.tsx` und ist der einzige Einstieg für neue
+Kosten aller drei Typen. Das Kostenbuchungsformular dient auch der Bearbeitung
+in den Jahreskosten; die Abschreibungsansicht zeigt vorhandene Posten und
+Jahrespläne. Bei Änderungen an Rechnungsdatum oder Nutzungsdauer deshalb auch
+die UI-Tests für Jahreskosten
 und Abschreibung ausführen. Die drei Kostentypen verwenden ihre vorhandenen
 HTTP-Verträge; die gemeinsame Erfassung benötigt keine zusätzliche Migration.
 

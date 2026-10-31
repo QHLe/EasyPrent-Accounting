@@ -3,7 +3,6 @@ import { apiClient } from '../../api/client';
 import type { components } from '../../api/schema';
 
 type Asset = components['schemas']['AssetResponse'];
-type AssetWrite = components['schemas']['AssetWrite'];
 type Schedule = components['schemas']['ScheduleResponse'];
 type AssetRegistry = components['schemas']['AssetListResponse'];
 
@@ -29,9 +28,5 @@ export function useDepreciation(year: number) {
     finally { setLoading(false); }
   }, [year]);
   useEffect(() => { void refresh(); }, [refresh]);
-  const create = async (body: AssetWrite) => {
-    await apiClient.POST('/api/v1/depreciation/assets', { body });
-    await refresh();
-  };
-  return { assets, assetRegistry, schedule, loading, error, refresh, create };
+  return { assets, assetRegistry, schedule, loading, error, refresh };
 }
