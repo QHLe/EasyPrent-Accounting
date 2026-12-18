@@ -14,6 +14,7 @@ from .schema_v1 import EXPECTED_SCHEMA_FINGERPRINT, apply_schema_v1
 from .schema_v2 import apply_schema_v2
 from .schema_v3 import apply_schema_v3
 from .schema_v4 import apply_schema_v4
+from .schema_v5 import apply_schema_v5
 
 
 MIGRATIONS = (
@@ -21,6 +22,7 @@ MIGRATIONS = (
     Migration(2, "actual cost bookings", apply_schema_v2),
     Migration(3, "cost booking NK references", apply_schema_v3),
     Migration(4, "direct depreciation targets", apply_schema_v4),
+    Migration(5, "mcp api key settings", apply_schema_v5),
 )
 
 

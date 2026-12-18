@@ -5,8 +5,9 @@ import { useGlobalMessages } from '../../app/AppShell';
 
 export function SettingsView() {
   const { 
-    appSettings, paperlessSettings, paperlessStatus, gnucashSettings,
-    updateAppSettings, updatePaperlessSettings, updateGnucashSettings, isLoading, error
+    appSettings, paperlessSettings, paperlessStatus, gnucashSettings, mcpSettings,
+    updateAppSettings, updatePaperlessSettings, updateGnucashSettings,
+    createMcpApiKey, revokeMcpApiKey, isLoading, error
   } = useSettings();
   const { showMessage } = useGlobalMessages();
 
@@ -22,6 +23,8 @@ export function SettingsView() {
   const [gcPassword, setGcPassword] = useState('');
   const [gcSslmode, setGcSslmode] = useState('require');
   const [isSavingGc, setIsSavingGc] = useState(false);
+  const [createdMcpKey, setCreatedMcpKey] = useState<string | null>(null);
+  const [isUpdatingMcp, setIsUpdatingMcp] = useState(false);
 
   useEffect(() => {
     if (appSettings) {
@@ -92,6 +95,48 @@ export function SettingsView() {
       showMessage({ type: 'error', text: `Fehler: ${(err instanceof Error ? err.message : String(err))}` });
     } finally {
       setIsSavingPl(false);
+    }
+  };
+
+  const handleCreateMcpKey = async () => {
+    setIsUpdatingMcp(true);
+    try {
+      const created = await createMcpApiKey();
+      setCreatedMcpKey(created.api_key);
+      showMessage({ type: 'success', text: 'MCP-API-Key erstellt.' });
+    } catch (cause) {
+      showMessage({
+        type: 'error',
+        text: 'MCP-API-Key konnte nicht erstellt werden: ' + (cause instanceof Error ? cause.message : String(cause)),
+      });
+    } finally {
+      setIsUpdatingMcp(false);
+    }
+  };
+
+  const handleRevokeMcpKey = async () => {
+    setIsUpdatingMcp(true);
+    try {
+      await revokeMcpApiKey();
+      setCreatedMcpKey(null);
+      showMessage({ type: 'success', text: 'MCP-API-Key widerrufen.' });
+    } catch (cause) {
+      showMessage({
+        type: 'error',
+        text: 'MCP-API-Key konnte nicht widerrufen werden: ' + (cause instanceof Error ? cause.message : String(cause)),
+      });
+    } finally {
+      setIsUpdatingMcp(false);
+    }
+  };
+
+  const handleCopyMcpKey = async () => {
+    if (!createdMcpKey) return;
+    try {
+      await navigator.clipboard.writeText(createdMcpKey);
+      showMessage({ type: 'success', text: 'MCP-API-Key in die Zwischenablage kopiert.' });
+    } catch {
+      showMessage({ type: 'error', text: 'Kopieren in die Zwischenablage fehlgeschlagen.' });
     }
   };
 
@@ -229,6 +274,80 @@ export function SettingsView() {
             </button>
           </div>
         </form>
+      </div>
+
+      <div className="panel" style={{ marginBottom: '2rem' }}>
+        <h3>MCP-Server (API-Key)</h3>
+        <p className="hint">
+          Schützt den HTTP-Endpunkt <code>/mcp</code> mit <code>Authorization: Bearer &lt;API-Key&gt;</code> oder <code>X-API-Key</code>.
+          Lokale Stdio-Aufrufe über die CLI benötigen keinen API-Key.
+        </p>
+
+        {mcpSettings?.key_present ? (
+          <div className="form-group" style={{ marginTop: '0.75rem' }}>
+            <label htmlFor="mcpKeyMasked">Aktiver API-Key</label>
+            <input
+              id="mcpKeyMasked"
+              type="text"
+              readOnly
+              value={mcpSettings.key_masked ?? ''}
+              className="input"
+            />
+            {mcpSettings.created_at && (
+              <p className="hint">Erstellt am: {mcpSettings.created_at}</p>
+            )}
+          </div>
+        ) : (
+          <p className="hint" style={{ marginTop: '0.75rem' }}>
+            Aktuell ist kein API-Key hinterlegt. Der HTTP-Endpunkt <code>/mcp</code> ist ohne Authentifizierung erreichbar.
+          </p>
+        )}
+
+        {createdMcpKey && (
+          <div className="message success" style={{ marginTop: '1rem', padding: '0.75rem' }}>
+            <p style={{ margin: '0 0 0.5rem 0' }}>
+              <strong>Neuer MCP-API-Key</strong> – bitte jetzt kopieren, er wird danach nicht erneut im Klartext angezeigt:
+            </p>
+            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
+              <input
+                id="mcpCreatedApiKey"
+                type="text"
+                readOnly
+                value={createdMcpKey}
+                className="input"
+                style={{ flex: 1, fontFamily: 'monospace' }}
+              />
+              <button type="button" className="button" onClick={handleCopyMcpKey}>
+                Kopieren
+              </button>
+            </div>
+          </div>
+        )}
+
+        <div className="actions" style={{ marginTop: '1rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <button
+            type="button"
+            className="button"
+            disabled={isUpdatingMcp}
+            onClick={handleCreateMcpKey}
+          >
+            {isUpdatingMcp
+              ? 'Bitte warten...'
+              : mcpSettings?.key_present
+                ? 'Neuen API-Key generieren'
+                : 'API-Key erstellen'}
+          </button>
+          {mcpSettings?.key_present && (
+            <button
+              type="button"
+              className="button secondary"
+              disabled={isUpdatingMcp}
+              onClick={handleRevokeMcpKey}
+            >
+              API-Key widerrufen
+            </button>
+          )}
+        </div>
       </div>
 
       <DataExportImport />

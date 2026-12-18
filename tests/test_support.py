@@ -33,7 +33,7 @@ class TestSupportTests(unittest.TestCase):
         self.assertGreater(property_count, 0)
         self.assertEqual(
             connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-            4,
+            5,
         )
         self.assertEqual(connection.execute("PRAGMA foreign_key_check").fetchall(), [])
 
@@ -48,7 +48,7 @@ class TestSupportTests(unittest.TestCase):
                 property_count = connection.execute("SELECT COUNT(*) FROM properties").fetchone()[0]
                 self.assertEqual(
                     connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                    4,
+                    5,
                 )
             finally:
                 connection.close()
@@ -98,5 +98,5 @@ class TestSupportTests(unittest.TestCase):
             with database.connect() as connection:
                 self.assertEqual(
                     connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                    4,
+                    5,
                 )

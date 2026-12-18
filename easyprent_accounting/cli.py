@@ -20,6 +20,7 @@ from .packaging import install_checkout, uninstall_legacy_distribution
 from pathlib import Path
 
 from .migration import MigrationFailure, _persist_report, migrate_database, restore_database
+from .mcp_server import DEFAULT_MCP_HOST, DEFAULT_MCP_PORT, run_mcp_server
 from .server import DEFAULT_PORT
 from .runtime_schema import prepare_database
 
@@ -383,6 +384,17 @@ def build_parser() -> argparse.ArgumentParser:
     restore.add_argument("--backup", type=Path, required=True, help="Dated migration backup")
     restore.add_argument("--database", type=Path, help="Active SQLite database")
     restore.add_argument("--report", type=Path, help="Machine-readable JSON result")
+
+    mcp_cmd = commands.add_parser("mcp", help="Run the EasyPrent Accounting MCP server")
+    mcp_cmd.add_argument(
+        "--transport",
+        choices=("stdio", "streamable-http"),
+        default="stdio",
+        help="MCP transport mode (default: stdio)",
+    )
+    mcp_cmd.add_argument("--database", type=Path, help="SQLite database path")
+    mcp_cmd.add_argument("--host", default=DEFAULT_MCP_HOST, help="Host for streamable-http transport")
+    mcp_cmd.add_argument("--port", type=int, default=DEFAULT_MCP_PORT, help="Port for streamable-http transport")
     return parser
 
 
@@ -474,6 +486,16 @@ def main(argv: list[str] | None = None) -> int:
                     print(f"Could not write restore report: {report_error}", file=sys.stderr)
             print(f"Migration command failed: {error}", file=sys.stderr)
             return 1
+    if args.command == "mcp":
+        cfg = get_global_config()
+        if args.database is not None:
+            cfg = load_config({**env, "EASYPRENT_DB_PATH": str(args.database)})
+        return run_mcp_server(
+            cfg,
+            transport=args.transport,
+            host=args.host,
+            port=args.port,
+        )
     if args.command == "start":
         return start_server(env)
     if args.command == "stop":

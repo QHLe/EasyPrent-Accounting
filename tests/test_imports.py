@@ -28,6 +28,7 @@ class ImportSmokeTest(unittest.TestCase):
         self.assertIn("easyprent_accounting.packaging", discovered)
         self.assertIn("easyprent_accounting.runtime_schema", discovered)
         self.assertIn("easyprent_accounting.cli", discovered)
+        self.assertIn("easyprent_accounting.mcp_server", discovered)
 
 
 if __name__ == "__main__":

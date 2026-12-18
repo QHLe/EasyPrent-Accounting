@@ -32,6 +32,7 @@ from .http_settlement_documents import router as settlement_documents_router
 from .http_settings import router as settings_router
 from .http_settlements import router as settlements_router
 from .http_tenancy import router as tenancy_router
+from .mcp_server import DEFAULT_STREAMABLE_HTTP_PATH, create_mcp_http_routes, create_mcp_server
 from .runtime_schema import prepare_database
 
 
@@ -49,11 +50,21 @@ def create_asgi_app(
 ) -> FastAPI:
     """Build a configured FastAPI instance from an injected configuration."""
 
+    paperless_adapter = paperless or UrllibPaperlessAdapter()
+    mcp_server = create_mcp_server(
+        config,
+        paperless=paperless_adapter,
+        host="0.0.0.0",
+        streamable_http_path=DEFAULT_STREAMABLE_HTTP_PATH,
+    )
+    mcp_http_routes = create_mcp_http_routes(mcp_server, config)
+
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:
         if validate_schema_on_startup:
             prepare_database(config.db_path)
-        yield
+        async with mcp_server.session_manager.run():
+            yield
 
     app = FastAPI(
         title="EasyPrent Accounting",
@@ -64,9 +75,11 @@ def create_asgi_app(
     )
     app.state.config = config
     app.state.gnucash_reader = gnucash_reader
-    app.state.paperless = paperless or UrllibPaperlessAdapter()
+    app.state.paperless = paperless_adapter
+    app.state.mcp_server = mcp_server
 
     _register_error_handlers(app)
+    app.router.routes.extend(mcp_http_routes)
     app.include_router(expenses_router)
     app.include_router(cost_bookings_router)
     app.include_router(asset_router)
@@ -100,7 +113,8 @@ def create_asgi_app(
         if (
             exc.status_code == 404
             and request.method in {"GET", "HEAD"}
-            and not path.startswith(("/api/", "/assets/", "/static/"))
+            and path != DEFAULT_STREAMABLE_HTTP_PATH
+            and not path.startswith(("/api/", "/assets/", "/static/", f"{DEFAULT_STREAMABLE_HTTP_PATH}/"))
         ):
             index = static_dist / "index.html"
             if index.is_file():

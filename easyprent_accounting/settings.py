@@ -2,6 +2,9 @@ from __future__ import annotations
 
 import base64
 import binascii
+import hashlib
+import hmac
+import secrets
 import sqlite3
 from datetime import UTC, date, datetime
 from typing import Any, TypedDict
@@ -595,6 +598,89 @@ def update_paperless_settings(connection: sqlite3.Connection, payload: dict) -> 
             (base_url, normalized_token, timestamp, int(existing_row["id"])),
         )
     return get_paperless_settings(connection)
+
+
+MCP_API_KEY_PREFIX = "ep_mcp_"
+
+
+def _hash_mcp_api_key(raw_key: str) -> str:
+    return hashlib.sha256(raw_key.encode("utf-8")).hexdigest()
+
+
+def _mask_mcp_api_key(prefix: str, last4: str) -> str:
+    return f"{prefix}••••••••{last4}"
+
+
+def _get_mcp_settings_row(connection: sqlite3.Connection) -> sqlite3.Row | None:
+    return connection.execute(
+        """
+        SELECT id, api_key_hash, api_key_prefix, api_key_last4, created_at, updated_at
+        FROM mcp_settings
+        ORDER BY id DESC
+        LIMIT 1
+        """
+    ).fetchone()
+
+
+def get_mcp_settings(connection: sqlite3.Connection) -> dict:
+    row = _get_mcp_settings_row(connection)
+    if row is None:
+        return {
+            "key_present": False,
+            "key_masked": None,
+            "created_at": None,
+            "updated_at": None,
+        }
+    return {
+        "key_present": True,
+        "key_masked": _mask_mcp_api_key(str(row["api_key_prefix"]), str(row["api_key_last4"])),
+        "created_at": row["created_at"],
+        "updated_at": row["updated_at"],
+    }
+
+
+def create_mcp_api_key(connection: sqlite3.Connection) -> dict:
+    raw_key = f"{MCP_API_KEY_PREFIX}{secrets.token_urlsafe(32)}"
+    key_hash = _hash_mcp_api_key(raw_key)
+    last4 = raw_key[-4:]
+    timestamp = datetime.now(UTC).replace(microsecond=0).isoformat()
+    existing = _get_mcp_settings_row(connection)
+    if existing is None:
+        connection.execute(
+            """
+            INSERT INTO mcp_settings (
+                api_key_hash, api_key_prefix, api_key_last4, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?)
+            """,
+            (key_hash, MCP_API_KEY_PREFIX, last4, timestamp, timestamp),
+        )
+    else:
+        connection.execute(
+            """
+            UPDATE mcp_settings
+            SET api_key_hash = ?, api_key_prefix = ?, api_key_last4 = ?, created_at = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (key_hash, MCP_API_KEY_PREFIX, last4, timestamp, timestamp, int(existing["id"])),
+        )
+    return {
+        "api_key": raw_key,
+        **get_mcp_settings(connection),
+    }
+
+
+def delete_mcp_api_key(connection: sqlite3.Connection) -> dict:
+    connection.execute("DELETE FROM mcp_settings")
+    return get_mcp_settings(connection)
+
+
+def verify_mcp_api_key(connection: sqlite3.Connection, candidate_key: str | None) -> bool:
+    row = _get_mcp_settings_row(connection)
+    if row is None:
+        return True
+    if not candidate_key:
+        return False
+    return hmac.compare_digest(_hash_mcp_api_key(candidate_key.strip()), str(row["api_key_hash"]))
 
 
 def _table_column_names(connection: sqlite3.Connection, table_name: str) -> list[str]:

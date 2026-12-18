@@ -22,7 +22,9 @@ Starten eines installierten Python-Pakets.
 
 `server.py` ist der lokale ASGI-Startpunkt. `asgi.py` erzeugt die FastAPI-
 Anwendung; `easyprent_accounting.asgi:app` ist der ASGI-Einstieg für einen
-Prozessmanager. `config.py` liest Umgebung und konfiguriert die Anwendung an
+Prozessmanager. `mcp_server.py` kapselt den Model-Context-Protocol-Server
+(FastMCP) für Stdio (`cli.py mcp`) und Streamable HTTP (`/mcp` in `asgi.py`).
+`config.py` liest Umgebung und konfiguriert die Anwendung an
 der Composition Root. Router in `http_*.py` validieren HTTP-Ein- und Ausgaben
 mit Pydantic und rufen fachliche Module auf. SQLite-Operationen und
 Geschäftsregeln bleiben in den Fachmodulen.

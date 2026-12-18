@@ -28,7 +28,7 @@ DOMAIN_MODULES = {
     "tenancy",
 }
 DELIVERY_MODULES = {
-    "asgi", "cli", "deployment", "openapi", "packaging", "server", "web"
+    "asgi", "cli", "deployment", "mcp_server", "openapi", "packaging", "server", "web"
 }
 RETIRED_FILES = (
     PACKAGE / "web.py",

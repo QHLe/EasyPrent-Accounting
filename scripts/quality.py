@@ -17,6 +17,7 @@ PACKAGE_IMPORTS = (
     "easyprent_accounting.packaging",
     "easyprent_accounting.server",
     "easyprent_accounting.asgi",
+    "easyprent_accounting.mcp_server",
     "easyprent_accounting.runtime_schema",
 )
 

@@ -59,6 +59,7 @@ class SettingsHttpTests(unittest.TestCase):
         self.assertEqual(payload["format_version"], 5)
         self.assertIn("tenants", payload["tables"])
         self.assertNotIn("paperless_settings", payload["tables"])
+        self.assertNotIn("mcp_settings", payload["tables"])
         created = self.client.post("/api/v1/tenants", json={"full_name": "Temporary Tenant"})
         self.assertEqual(created.status_code, 201, created.text)
         imported = self.client.post("/api/v1/settings/import", json=payload)
@@ -75,6 +76,33 @@ class SettingsHttpTests(unittest.TestCase):
         self.assertEqual(imported.status_code, 422)
         self.assertEqual(imported.json()["error"]["code"], "invalid_value")
         self.assertEqual(self.client.get("/api/v1/tenancy").json()["tenants"], original)
+
+    def test_mcp_api_key_lifecycle_masks_stored_key_and_supports_revocation(self) -> None:
+        initial = self.client.get("/api/v1/settings/mcp")
+        self.assertEqual(initial.status_code, 200, initial.text)
+        self.assertEqual(initial.json(), {
+            "key_present": False,
+            "key_masked": None,
+            "created_at": None,
+            "updated_at": None,
+        })
+
+        created = self.client.post("/api/v1/settings/mcp/api-key")
+        self.assertEqual(created.status_code, 201, created.text)
+        created_data = created.json()
+        self.assertTrue(created_data["key_present"])
+        self.assertTrue(created_data["api_key"].startswith("ep_mcp_"))
+        self.assertTrue(created_data["key_masked"].endswith(created_data["api_key"][-4:]))
+
+        fetched = self.client.get("/api/v1/settings/mcp")
+        self.assertEqual(fetched.status_code, 200, fetched.text)
+        self.assertTrue(fetched.json()["key_present"])
+        self.assertNotIn(created_data["api_key"], fetched.text)
+
+        revoked = self.client.delete("/api/v1/settings/mcp/api-key")
+        self.assertEqual(revoked.status_code, 200, revoked.text)
+        self.assertFalse(revoked.json()["key_present"])
+        self.assertIsNone(revoked.json()["key_masked"])
 
 
 if __name__ == "__main__":

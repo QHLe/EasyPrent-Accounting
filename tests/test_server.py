@@ -34,7 +34,7 @@ class ServerLifecycleTests(unittest.TestCase):
         with database.connect() as connection:
             self.assertEqual(
                 connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0],
-                4,
+                5,
             )
 
     def test_concurrent_first_starts_preserve_initialized_database_and_writes(self) -> None:
@@ -106,7 +106,7 @@ class ServerLifecycleTests(unittest.TestCase):
         upgraded = database.path.read_bytes()
         self.assertNotEqual(upgraded, before)
         with database.connect() as connection:
-            self.assertEqual(connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 4)
+            self.assertEqual(connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0], 5)
         prepare_database(database.path)
         self.assertEqual(database.path.read_bytes(), upgraded)
 

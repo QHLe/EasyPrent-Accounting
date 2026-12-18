@@ -2488,6 +2488,97 @@
         }
       }
     },
+    "/api/v1/settings/mcp": {
+      "get": {
+        "tags": [
+          "Settings and Backup"
+        ],
+        "summary": "Read Mcp Settings",
+        "operationId": "settings_and_backup_read_mcp_settings",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/v1/settings/mcp/api-key": {
+      "post": {
+        "tags": [
+          "Settings and Backup"
+        ],
+        "summary": "Generate Mcp Api Key",
+        "operationId": "settings_and_backup_generate_mcp_api_key",
+        "responses": {
+          "201": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpApiKeyCreatedResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      },
+      "delete": {
+        "tags": [
+          "Settings and Backup"
+        ],
+        "summary": "Revoke Mcp Api Key",
+        "operationId": "settings_and_backup_revoke_mcp_api_key",
+        "responses": {
+          "200": {
+            "description": "Successful Response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/McpSettingsResponse"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Unprocessable Content",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/settings/export": {
       "get": {
         "tags": [
@@ -6223,6 +6314,111 @@
           "start_date"
         ],
         "title": "LeaseWrite"
+      },
+      "McpApiKeyCreatedResponse": {
+        "properties": {
+          "key_present": {
+            "type": "boolean",
+            "title": "Key Present"
+          },
+          "key_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Masked"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          },
+          "api_key": {
+            "type": "string",
+            "title": "Api Key"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key_present",
+          "key_masked",
+          "created_at",
+          "updated_at",
+          "api_key"
+        ],
+        "title": "McpApiKeyCreatedResponse"
+      },
+      "McpSettingsResponse": {
+        "properties": {
+          "key_present": {
+            "type": "boolean",
+            "title": "Key Present"
+          },
+          "key_masked": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Key Masked"
+          },
+          "created_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Created At"
+          },
+          "updated_at": {
+            "anyOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Updated At"
+          }
+        },
+        "additionalProperties": false,
+        "type": "object",
+        "required": [
+          "key_present",
+          "key_masked",
+          "created_at",
+          "updated_at"
+        ],
+        "title": "McpSettingsResponse"
       },
       "MeterDeleteResponse": {
         "properties": {

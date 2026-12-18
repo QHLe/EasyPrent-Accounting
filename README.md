@@ -62,6 +62,63 @@ Python-Paket ausgeliefert. [Architektur](Structure.md) und
 [Wartung](docs/maintenance.md) beschreiben die Modulgrenzen und
 Typgenerierung.
 
+## MCP-Server
+
+EasyPrent Accounting stellt einen [Model Context Protocol](https://modelcontextprotocol.io/)-Server
+über das offizielle Python-MCP-SDK (`FastMCP`) bereit. Er unterstützt sowohl
+**Stdio** als auch **Streamable HTTP** und deckt Lesezugriffe sowie das
+Erfassen und Bearbeiten von Bestands-, Mieter-, Zähler-, Kosten-, Jahreskosten-
+und Abschreibungsdaten ab. Destruktive Aktionen (Löschen, Archivieren,
+Wiederherstellen, Backup-Import) sind über MCP bewusst nicht freigegeben.
+
+### Streamable HTTP (integriert in FastAPI, JSON-only ohne SSE)
+
+Wenn der Webserver läuft (`http://localhost:8020` bzw. der systemd-Dienst), ist
+der MCP-Endpunkt automatisch unter `http://localhost:8020/mcp` erreichbar
+(z. B. für n8n oder Remote-MCP-Clients). Antworten werden ausschließlich als
+`application/json` ausgeliefert; SSE-Streams (`GET /mcp` bzw. `text/event-stream`)
+sind deaktiviert (`405 Method Not Allowed`).
+
+Unter **Einstellungen → MCP-Server (API-Key)** lässt sich optional ein
+API-Key generieren (wird als SHA-256-Hash gespeichert und nur einmalig im
+Klartext angezeigt). Sobald ein Key hinterlegt ist, erfordern alle HTTP-Anfragen
+an `/mcp` den Header `Authorization: Bearer <API-Key>` oder `X-API-Key: <API-Key>`.
+Über dieselbe Einstellung kann der Key jederzeit rotiert oder widerrufen werden.
+
+### Stdio-CLI (lokale MCP-Clients)
+
+Für lokale Clients (z. B. Claude Desktop, Cursor, Antigravity oder Codex) startet
+der CLI-Befehl den MCP-Server direkt auf der lokalen SQLite-Datenbank ohne
+laufenden HTTP-Server:
+
+```bash
+easyprent-accounting mcp
+# oder direkt aus dem Checkout:
+.venv/bin/python -m easyprent_accounting.cli mcp --database /pfad/zur/easyprent_accounting.db
+```
+
+Beispielkonfiguration (`mcpServers`):
+
+```json
+{
+  "mcpServers": {
+    "easyprent-accounting": {
+      "command": "/pfad/zum/repo/.venv/bin/python",
+      "args": ["-m", "easyprent_accounting.cli", "mcp"],
+      "env": {
+        "EASYPRENT_DB_PATH": "/pfad/zum/repo/easyprent_accounting.db"
+      }
+    }
+  }
+}
+```
+
+Optional lässt sich der MCP-Server auch eigenständig per Streamable HTTP starten:
+
+```bash
+easyprent-accounting mcp --transport streamable-http --host 127.0.0.1 --port 8021
+```
+
 ## Kosten erfassen
 
 Unter **Kostenverwaltung → Kosten → Kosten erfassen** wird zuerst der

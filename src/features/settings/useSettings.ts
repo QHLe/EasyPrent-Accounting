@@ -8,12 +8,15 @@ type PaperlessSettingsResponse = components['schemas']['PaperlessSettingsRespons
 type PaperlessSettingsWrite = components['schemas']['PaperlessSettingsWrite'];
 type GnuCashSettingsWrite = components['schemas']['GnuCashSettingsWrite'];
 type GnuCashSettingsResponse = components['schemas']['GnuCashSettingsResponse'];
+type McpSettingsResponse = components['schemas']['McpSettingsResponse'];
+type McpApiKeyCreatedResponse = components['schemas']['McpApiKeyCreatedResponse'];
 type PaperlessStatusResponse = components['schemas']['PaperlessStatusResponse'];
 
 export function useSettings() {
   const [appSettings, setAppSettings] = useState<ApplicationSettingsResponse | null>(null);
   const [paperlessSettings, setPaperlessSettings] = useState<PaperlessSettingsResponse | null>(null);
   const [gnucashSettings, setGnucashSettings] = useState<GnuCashSettingsResponse | null>(null);
+  const [mcpSettings, setMcpSettings] = useState<McpSettingsResponse | null>(null);
   const [paperlessStatus, setPaperlessStatus] = useState<PaperlessStatusResponse | null>(null);
 
   const [isLoading, setIsLoading] = useState(true);
@@ -23,16 +26,18 @@ export function useSettings() {
     setIsLoading(true);
     setError(null);
     try {
-      const [appRes, plRes, gnucashRes, plStatusRes] = await Promise.all([
+      const [appRes, plRes, gnucashRes, mcpRes, plStatusRes] = await Promise.all([
         apiClient.GET('/api/v1/settings/application'),
         apiClient.GET('/api/v1/settings/paperless'),
         apiClient.GET('/api/v1/settings/gnucash'),
+        apiClient.GET('/api/v1/settings/mcp'),
         apiClient.GET('/api/v1/paperless/status')
       ]);
 
       if (appRes.data) setAppSettings(appRes.data);
       if (plRes.data) setPaperlessSettings(plRes.data);
       if (gnucashRes.data) setGnucashSettings(gnucashRes.data);
+      if (mcpRes.data) setMcpSettings(mcpRes.data);
       if (plStatusRes.data) setPaperlessStatus(plStatusRes.data);
     } catch (cause) {
       setError(cause instanceof Error ? cause : new Error(String(cause)));
@@ -75,16 +80,38 @@ export function useSettings() {
     return res.data;
   };
 
+  const createMcpApiKey = async (): Promise<McpApiKeyCreatedResponse> => {
+    const res = await apiClient.POST('/api/v1/settings/mcp/api-key');
+    if (!res.data) throw new Error('MCP-API-Key konnte nicht erstellt werden.');
+    setMcpSettings({
+      key_present: res.data.key_present,
+      key_masked: res.data.key_masked,
+      created_at: res.data.created_at,
+      updated_at: res.data.updated_at,
+    });
+    return res.data;
+  };
+
+  const revokeMcpApiKey = async (): Promise<McpSettingsResponse> => {
+    const res = await apiClient.DELETE('/api/v1/settings/mcp/api-key');
+    if (!res.data) throw new Error('MCP-API-Key konnte nicht widerrufen werden.');
+    setMcpSettings(res.data);
+    return res.data;
+  };
+
   return {
     appSettings,
     paperlessSettings,
     gnucashSettings,
+    mcpSettings,
     paperlessStatus,
     isLoading,
     error,
     updateAppSettings,
     updatePaperlessSettings,
     updateGnucashSettings,
+    createMcpApiKey,
+    revokeMcpApiKey,
     refresh: fetchSettings
   };
 }

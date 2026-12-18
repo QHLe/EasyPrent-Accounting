@@ -765,6 +765,41 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/settings/mcp": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read Mcp Settings */
+        get: operations["settings_and_backup_read_mcp_settings"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/settings/mcp/api-key": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Generate Mcp Api Key */
+        post: operations["settings_and_backup_generate_mcp_api_key"];
+        /** Revoke Mcp Api Key */
+        delete: operations["settings_and_backup_revoke_mcp_api_key"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/settings/export": {
         parameters: {
             query?: never;
@@ -1907,6 +1942,30 @@ export interface components {
             gnucash_nk_account_guid?: string | null;
             /** Gnucash Nk Account Name */
             gnucash_nk_account_name?: string | null;
+        };
+        /** McpApiKeyCreatedResponse */
+        McpApiKeyCreatedResponse: {
+            /** Key Present */
+            key_present: boolean;
+            /** Key Masked */
+            key_masked: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
+            /** Api Key */
+            api_key: string;
+        };
+        /** McpSettingsResponse */
+        McpSettingsResponse: {
+            /** Key Present */
+            key_present: boolean;
+            /** Key Masked */
+            key_masked: string | null;
+            /** Created At */
+            created_at: string | null;
+            /** Updated At */
+            updated_at: string | null;
         };
         /** MeterDeleteResponse */
         MeterDeleteResponse: {
@@ -4403,6 +4462,93 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["GnuCashAccountResponse"][];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_and_backup_read_mcp_settings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSettingsResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_and_backup_generate_mcp_api_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpApiKeyCreatedResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    settings_and_backup_revoke_mcp_api_key: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["McpSettingsResponse"];
                 };
             };
             /** @description Unprocessable Content */

@@ -10,9 +10,12 @@ from pydantic import Field
 from .http_db import ReadConnection, WriteConnection
 from .http_models import HttpModel
 from .settings import (
+    create_mcp_api_key,
+    delete_mcp_api_key,
     export_application_data,
     get_application_settings,
     get_gnucash_settings,
+    get_mcp_settings,
     get_paperless_settings,
     import_application_data,
     list_gnucash_accounts,
@@ -77,6 +80,17 @@ class GnuCashAccountResponse(HttpModel):
     parent_guid: str | None
 
 
+class McpSettingsResponse(HttpModel):
+    key_present: bool
+    key_masked: str | None
+    created_at: str | None
+    updated_at: str | None
+
+
+class McpApiKeyCreatedResponse(McpSettingsResponse):
+    api_key: str
+
+
 class ApplicationExportResponse(HttpModel):
     format_version: int
     exported_at: str
@@ -138,6 +152,21 @@ def write_gnucash_settings(payload: GnuCashSettingsWrite, connection: WriteConne
 @router.get("/gnucash/accounts", response_model=list[GnuCashAccountResponse])
 def read_gnucash_accounts(request: Request, connection: ReadConnection) -> list[dict]:
     return list_gnucash_accounts(connection, request.app.state.gnucash_reader)
+
+
+@router.get("/mcp", response_model=McpSettingsResponse)
+def read_mcp_settings(connection: ReadConnection) -> dict:
+    return get_mcp_settings(connection)
+
+
+@router.post("/mcp/api-key", status_code=201, response_model=McpApiKeyCreatedResponse)
+def generate_mcp_api_key(connection: WriteConnection) -> dict:
+    return create_mcp_api_key(connection)
+
+
+@router.delete("/mcp/api-key", response_model=McpSettingsResponse)
+def revoke_mcp_api_key(connection: WriteConnection) -> dict:
+    return delete_mcp_api_key(connection)
 
 
 @router.get("/export", response_model=ApplicationExportResponse)

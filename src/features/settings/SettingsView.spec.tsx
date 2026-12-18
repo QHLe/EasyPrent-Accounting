@@ -7,7 +7,7 @@ import { apiClient } from '../../api/client';
 import { SettingsView } from './SettingsView';
 
 vi.mock('../../api/client', () => ({
-  apiClient: { GET: vi.fn(), PUT: vi.fn() },
+  apiClient: { GET: vi.fn(), PUT: vi.fn(), POST: vi.fn(), DELETE: vi.fn() },
 }));
 
 Object.assign(globalThis, { IS_REACT_ACT_ENVIRONMENT: true });
@@ -17,6 +17,8 @@ describe('connection settings', () => {
   let root: Root;
   const get = apiClient.GET as unknown as Mock;
   const put = apiClient.PUT as unknown as Mock;
+  const post = apiClient.POST as unknown as Mock;
+  const del = apiClient.DELETE as unknown as Mock;
 
   beforeEach(() => {
     container = document.createElement('div');
@@ -32,10 +34,25 @@ describe('connection settings', () => {
       if (path === '/api/v1/settings/gnucash') {
         return { data: { configured: true, host: 'db.local', port: 5432, database: 'books', username: 'accounting', password_present: true, password_masked: '***', sslmode: 'require', updated_at: null } };
       }
+      if (path === '/api/v1/settings/mcp') {
+        return { data: { key_present: false, key_masked: null, created_at: null, updated_at: null } };
+      }
       return { data: null };
     });
     put.mockResolvedValue({
       data: { configured: true, host: 'db.local', port: 5432, database: 'books', username: 'accounting', password_present: true, password_masked: '***', sslmode: 'require', updated_at: null },
+    });
+    post.mockResolvedValue({
+      data: {
+        api_key: 'ep_mcp_generated_secret_1234',
+        key_present: true,
+        key_masked: 'ep_mcp_••••••••1234',
+        created_at: '2026-12-18T22:00:00+00:00',
+        updated_at: '2026-12-18T22:00:00+00:00',
+      },
+    });
+    del.mockResolvedValue({
+      data: { key_present: false, key_masked: null, created_at: null, updated_at: null },
     });
   });
 
@@ -166,5 +183,38 @@ describe('connection settings', () => {
     });
 
     expect(container.textContent).toContain('GnuCash-Verbindung konnte nicht gespeichert werden: Datenbank nicht erreichbar');
+  });
+
+  it('creates, reveals once, and revokes an MCP API key', async () => {
+    await renderView();
+
+    const createButton = Array.from(container.querySelectorAll('button')).find(
+      btn => btn.textContent?.trim() === 'API-Key erstellen',
+    );
+    expect(createButton).toBeDefined();
+
+    await act(async () => {
+      createButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(post).toHaveBeenCalledWith('/api/v1/settings/mcp/api-key');
+    expect(container.querySelector<HTMLInputElement>('#mcpCreatedApiKey')?.value).toBe('ep_mcp_generated_secret_1234');
+    expect(container.querySelector<HTMLInputElement>('#mcpKeyMasked')?.value).toBe('ep_mcp_••••••••1234');
+    expect(container.textContent).toContain('MCP-API-Key erstellt.');
+
+    const revokeButton = Array.from(container.querySelectorAll('button')).find(
+      btn => btn.textContent?.trim() === 'API-Key widerrufen',
+    );
+    expect(revokeButton).toBeDefined();
+
+    await act(async () => {
+      revokeButton?.click();
+      await Promise.resolve();
+    });
+
+    expect(del).toHaveBeenCalledWith('/api/v1/settings/mcp/api-key');
+    expect(container.querySelector('#mcpCreatedApiKey')).toBeNull();
+    expect(container.textContent).toContain('MCP-API-Key widerrufen.');
   });
 });
