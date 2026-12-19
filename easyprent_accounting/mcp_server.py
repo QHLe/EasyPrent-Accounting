@@ -35,17 +35,24 @@ from .db import get_connection
 from .depreciation import Depreciation
 from .domain import Date
 from .expenses import Expenses
+from .integrations.gnucash import GnuCashReader
 from .integrations.paperless import PaperlessAdapter, UrllibPaperlessAdapter
 from .linked_documents import DocumentOwner, LinkedDocuments
 from .metering import Metering
 from .runtime_schema import prepare_database
 from .settings import (
     get_application_settings as read_application_settings,
+    update_application_settings as write_application_settings,
     verify_mcp_api_key,
 )
 from .settlement_runs import (
+    consider_all_settlement_payments as run_consider_all_settlement_payments,
+    create_or_open_settlement_run,
     find_settlement_run_id,
     get_settlement_run_overview as read_settlement_run_overview,
+    import_gnucash_payments_for_period,
+    refresh_settlement_run_payments as run_refresh_settlement_run_payments,
+    set_settlement_payment_considered,
 )
 from .settlements import Settlements
 from .tenancy import Tenancy
@@ -91,7 +98,9 @@ Fachliche Konventionen:
   (einmalig, wiederkehrende Kostenregel oder verbrauchsabhängig).
 - Abschreibungsobjekt (create_depreciation_asset) berechnet lineare, monatsgenaue AfA;
   die Anschaffungskosten werden nicht zusätzlich als Kostenbuchung angelegt.
-- Destruktive Operationen (Löschen, Archivieren, Backup-Import) sind über MCP nicht freigegeben.
+- Alle fachlichen Lese- und Schreiboperationen inkl. Archivieren/Wiederherstellen,
+  Abrechnungsläufen, Zahlungszuordnung und Beleg-Upload sind verfügbar.
+- Destruktive Löschoperationen (delete_*) und Backup-Import sind über MCP nicht freigegeben.
 """
 
 _Result = TypeVar("_Result")
@@ -123,6 +132,7 @@ def _require_positive_id(value: int, name: str) -> int:
 def create_mcp_server(
     config: AppConfig,
     *,
+    gnucash_reader: GnuCashReader | None = None,
     paperless: PaperlessAdapter | None = None,
     host: str = "0.0.0.0",
     port: int = DEFAULT_MCP_PORT,
@@ -179,6 +189,26 @@ def create_mcp_server(
     )
     def get_application_settings() -> dict[str, Any]:
         return _to_jsonable(run_read(read_application_settings))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Update non-secret application settings (sender name/address and show_delete_actions).",
+    )
+    def update_application_settings(
+        show_delete_actions: bool,
+        sender_name: str | None = None,
+        sender_street: str | None = None,
+        sender_city: str | None = None,
+    ) -> dict[str, Any]:
+        payload = _compact_payload(
+            {
+                "show_delete_actions": show_delete_actions,
+                "sender_name": sender_name,
+                "sender_street": sender_street,
+                "sender_city": sender_city,
+            }
+        )
+        return _to_jsonable(run_write(lambda conn: write_application_settings(conn, payload)))
 
     # ------------------------------------------------------------------
     # Asset Registry (Anlagen, Gebäude, Wohnungen, Zimmer)
@@ -420,6 +450,70 @@ def create_mcp_server(
             run_write(lambda conn: AssetRegistry(conn).update_room(room_id, payload))
         )
 
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive a property (Anlage). Reversible via restore_property.",
+    )
+    def archive_property(property_id: int) -> dict[str, Any]:
+        _require_positive_id(property_id, "property_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_property(property_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived property (Anlage).",
+    )
+    def restore_property(property_id: int) -> dict[str, Any]:
+        _require_positive_id(property_id, "property_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_property(property_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive a building (Gebäude). Reversible via restore_building.",
+    )
+    def archive_building(building_id: int) -> dict[str, Any]:
+        _require_positive_id(building_id, "building_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_building(building_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived building (Gebäude).",
+    )
+    def restore_building(building_id: int) -> dict[str, Any]:
+        _require_positive_id(building_id, "building_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_building(building_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive a rental unit (Wohnung). Reversible via restore_unit.",
+    )
+    def archive_unit(unit_id: int) -> dict[str, Any]:
+        _require_positive_id(unit_id, "unit_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_unit(unit_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived rental unit (Wohnung).",
+    )
+    def restore_unit(unit_id: int) -> dict[str, Any]:
+        _require_positive_id(unit_id, "unit_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_unit(unit_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive a room (Zimmer). Reversible via restore_room.",
+    )
+    def archive_room(room_id: int) -> dict[str, Any]:
+        _require_positive_id(room_id, "room_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_room(room_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived room (Zimmer).",
+    )
+    def restore_room(room_id: int) -> dict[str, Any]:
+        _require_positive_id(room_id, "room_id")
+        return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_room(room_id)))
+
     # ------------------------------------------------------------------
     # Tenancy (Mieter und Mietverträge)
     # ------------------------------------------------------------------
@@ -660,6 +754,22 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: Metering(conn).create_reading(payload)))
 
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive a meter (Zähler). Reversible via restore_meter.",
+    )
+    def archive_meter(meter_id: int) -> dict[str, Any]:
+        _require_positive_id(meter_id, "meter_id")
+        return _to_jsonable(run_write(lambda conn: Metering(conn).archive_meter(meter_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived meter (Zähler).",
+    )
+    def restore_meter(meter_id: int) -> dict[str, Any]:
+        _require_positive_id(meter_id, "meter_id")
+        return _to_jsonable(run_write(lambda conn: Metering(conn).restore_meter(meter_id)))
+
     # ------------------------------------------------------------------
     # Expenses (NK-Kostenpositionen)
     # ------------------------------------------------------------------
@@ -787,6 +897,22 @@ def create_mcp_server(
             }
         )
         return _to_jsonable(run_write(lambda conn: Expenses(conn).update(expense_id, payload)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Archive an NK expense position (NK-Kostenposition). Reversible via restore_expense.",
+    )
+    def archive_expense(expense_id: int) -> dict[str, Any]:
+        _require_positive_id(expense_id, "expense_id")
+        return _to_jsonable(run_write(lambda conn: Expenses(conn).archive(expense_id)))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Restore an archived NK expense position (NK-Kostenposition).",
+    )
+    def restore_expense(expense_id: int) -> dict[str, Any]:
+        _require_positive_id(expense_id, "expense_id")
+        return _to_jsonable(run_write(lambda conn: Expenses(conn).restore(expense_id)))
 
     # ------------------------------------------------------------------
     # Cost Bookings & Yearly Costs (Kostenbuchungen & Jahreskosten)
@@ -945,7 +1071,7 @@ def create_mcp_server(
         return _to_jsonable(run_write(lambda conn: Depreciation(conn).create_asset(payload)))
 
     # ------------------------------------------------------------------
-    # Settlements (Nebenkostenabrechnung — Read-only calculations)
+    # Settlements (Nebenkostenabrechnung & Zahlungszuordnung)
     # ------------------------------------------------------------------
 
     @mcp.tool(
@@ -1007,8 +1133,121 @@ def create_mcp_server(
             run_read(lambda conn: read_settlement_run_overview(conn, settlement_id))
         )
 
+    @mcp.tool(
+        annotations=_CREATE,
+        description=(
+            "Create or open a settlement run (Abrechnungslauf) for a calendar year and exactly one "
+            "target (property_id or standalone unit_id)."
+        ),
+    )
+    def create_settlement_run(
+        year: int,
+        property_id: int | None = None,
+        unit_id: int | None = None,
+    ) -> dict[str, Any]:
+        if year < 1900 or year > 9999:
+            raise ValueError("year must be between 1900 and 9999")
+        if (property_id is None) == (unit_id is None):
+            raise ValueError("settlement run requires exactly one property or standalone unit")
+        if property_id is not None:
+            _require_positive_id(property_id, "property_id")
+        if unit_id is not None:
+            _require_positive_id(unit_id, "unit_id")
+        payload = {"property_id": property_id, "unit_id": unit_id, "year": year}
+        run, created = run_write(lambda conn: create_or_open_settlement_run(conn, payload))
+        return _to_jsonable({**run, "created": created})
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description=(
+            "Import GnuCash advance payments for period_start..period_end (YYYY-MM-DD) and recalculate "
+            "the settlement. Provide exactly one of property_id or standalone unit_id."
+        ),
+    )
+    def refresh_settlement_payments(
+        period_start: str,
+        period_end: str,
+        property_id: int | None = None,
+        unit_id: int | None = None,
+    ) -> dict[str, Any]:
+        if (property_id is None) == (unit_id is None):
+            raise ValueError("settlement requires exactly one property or standalone unit")
+        if property_id is not None:
+            _require_positive_id(property_id, "property_id")
+        if unit_id is not None:
+            _require_positive_id(unit_id, "unit_id")
+        start_iso = Date.from_isoformat(period_start).isoformat()
+        end_iso = Date.from_isoformat(period_end).isoformat()
+
+        def _refresh(conn: sqlite3.Connection) -> dict[str, Any]:
+            imported = import_gnucash_payments_for_period(
+                conn, property_id, start_iso, end_iso, unit_id, reader=gnucash_reader
+            )
+            settlement = Settlements(conn).for_period(property_id, start_iso, end_iso, unit_id)
+            return {"import": imported, "settlement": settlement}
+
+        return _to_jsonable(run_write(_refresh))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Import/refresh GnuCash advance payments for a settlement run and return its updated overview.",
+    )
+    def refresh_settlement_run_payments(settlement_id: str) -> dict[str, Any]:
+        if not settlement_id.strip():
+            raise ValueError("settlement_id is required")
+
+        def _refresh(conn: sqlite3.Connection) -> dict[str, Any]:
+            imported = run_refresh_settlement_run_payments(
+                conn, settlement_id, reader=gnucash_reader
+            )
+            overview = read_settlement_run_overview(conn, settlement_id)
+            return {"import": imported, "overview": overview}
+
+        return _to_jsonable(run_write(_refresh))
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Mark all open GnuCash advance payments in a settlement run as considered.",
+    )
+    def consider_all_settlement_payments(settlement_id: str) -> dict[str, Any]:
+        if not settlement_id.strip():
+            raise ValueError("settlement_id is required")
+        return _to_jsonable(
+            run_write(lambda conn: run_consider_all_settlement_payments(conn, settlement_id))
+        )
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Mark a single GnuCash payment (split_guid) as considered in a settlement run.",
+    )
+    def consider_settlement_payment(settlement_id: str, split_guid: str) -> dict[str, Any]:
+        if not settlement_id.strip():
+            raise ValueError("settlement_id is required")
+        if not split_guid.strip():
+            raise ValueError("split_guid is required")
+        return _to_jsonable(
+            run_write(
+                lambda conn: set_settlement_payment_considered(conn, settlement_id, split_guid, True)
+            )
+        )
+
+    @mcp.tool(
+        annotations=_UPDATE,
+        description="Unassign a GnuCash payment (split_guid) from a settlement run (reversible).",
+    )
+    def unassign_settlement_payment(settlement_id: str, split_guid: str) -> dict[str, Any]:
+        if not settlement_id.strip():
+            raise ValueError("settlement_id is required")
+        if not split_guid.strip():
+            raise ValueError("split_guid is required")
+        return _to_jsonable(
+            run_write(
+                lambda conn: set_settlement_payment_considered(conn, settlement_id, split_guid, False)
+            )
+        )
+
     # ------------------------------------------------------------------
-    # Linked Documents (Read-only metadata)
+    # Linked Documents (Verknüpfte Dokumente)
     # ------------------------------------------------------------------
 
     @mcp.tool(
@@ -1021,6 +1260,35 @@ def create_mcp_server(
             run_read(
                 lambda conn: LinkedDocuments(conn, paperless_adapter).list(
                     owner_type, owner_id, refresh_queued_tasks=False
+                )
+            )
+        )
+
+    @mcp.tool(
+        annotations=_CREATE,
+        description=(
+            "Attach one or more documents to an expense, tenant, or lease. Each item in documents "
+            "must supply either paperless_document_id or filename + content_type + content_base64."
+        ),
+    )
+    def add_linked_documents(
+        owner_type: DocumentOwner,
+        owner_id: int,
+        documents: list[dict[str, Any]],
+    ) -> dict[str, Any]:
+        _require_positive_id(owner_id, "owner_id")
+        if not documents:
+            raise ValueError("documents must contain at least one entry")
+        payload = {"documents": [_compact_payload(item) for item in documents]}
+        prepared = run_read(
+            lambda conn: LinkedDocuments(conn, paperless_adapter).prepare_add(
+                owner_type, owner_id, payload
+            )
+        )
+        return _to_jsonable(
+            run_write(
+                lambda conn: LinkedDocuments(conn, paperless_adapter).persist_add(
+                    owner_type, owner_id, prepared
                 )
             )
         )

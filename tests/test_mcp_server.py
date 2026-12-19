@@ -3,7 +3,10 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 from contextlib import closing, redirect_stderr, redirect_stdout
+from datetime import date
+from decimal import Decimal
 from io import StringIO
 import json
 import os
@@ -18,8 +21,62 @@ from mcp.client.stdio import stdio_client
 from easyprent_accounting import cli
 from easyprent_accounting.asgi import create_asgi_app
 from easyprent_accounting.config import AppConfig, SenderAddress
+from easyprent_accounting.integrations.gnucash import GnuCashAccount, GnuCashPayment
 from easyprent_accounting.mcp_server import create_mcp_server, run_mcp_server
+from easyprent_accounting.settings import update_gnucash_settings, update_paperless_settings
 from tests.support import temporary_database, temporary_legacy_database
+
+
+class _FakePaperlessAdapter:
+    def check_reachability(self, base_url: str, token: str) -> tuple[bool, str]:
+        return True, "Paperless reachable"
+
+    def upload_document(
+        self, base_url: str, token: str, filename: str, content_type: str, content_blob: bytes
+    ) -> dict:
+        return {
+            "paperless_document_id": "7002",
+            "paperless_task_id": None,
+            "paperless_reference_url": f"{base_url}/documents/7002/details",
+            "upload_status": "paperless_uploaded",
+            "upload_error": None,
+        }
+
+    def resolve_task(self, base_url: str, token: str, task_id: str) -> dict:
+        return {"upload_status": "paperless_queued"}
+
+    def download_document(self, base_url: str, token: str, document_id: str) -> dict:
+        return {
+            "filename": f"paperless-{document_id}.pdf",
+            "content_type": "application/pdf",
+            "content_blob": b"%PDF-1.4",
+        }
+
+
+class _FakeGnuCashReader:
+    def __init__(self) -> None:
+        self.payment = GnuCashPayment(
+            split_guid="mcp-payment-1",
+            transaction_guid="mcp-tx-1",
+            account_guid="nk-mcp-1",
+            booking_date=date(2025, 1, 5),
+            amount=Decimal("-75.05"),
+            description="MCP January advance",
+        )
+
+    def list_accounts(self, settings: dict) -> list[GnuCashAccount]:
+        return []
+
+    def list_payments(
+        self,
+        settings: dict,
+        account_guids: set[str],
+        period_start: date,
+        period_end: date,
+    ) -> list[GnuCashPayment]:
+        if self.payment.account_guid in account_guids and period_start <= self.payment.booking_date <= period_end:
+            return [self.payment]
+        return []
 
 
 class McpServerDomainToolsTests(unittest.TestCase):
@@ -30,7 +87,11 @@ class McpServerDomainToolsTests(unittest.TestCase):
             project_root=self.database.path.parent,
             sender=SenderAddress(),
         )
-        self.mcp = create_mcp_server(self.config)
+        self.mcp = create_mcp_server(
+            self.config,
+            gnucash_reader=_FakeGnuCashReader(),
+            paperless=_FakePaperlessAdapter(),
+        )
 
     def _call_tool(self, name: str, arguments: dict | None = None) -> dict:
         result = asyncio.run(self.mcp.call_tool(name, arguments or {}))
@@ -49,8 +110,20 @@ class McpServerDomainToolsTests(unittest.TestCase):
         self.assertIn("get_yearly_costs", names)
         self.assertIn("calculate_settlement", names)
         self.assertIn("create_depreciation_asset", names)
+        self.assertIn("create_settlement_run", names)
+        self.assertIn("refresh_settlement_payments", names)
+        self.assertIn("refresh_settlement_run_payments", names)
+        self.assertIn("consider_all_settlement_payments", names)
+        self.assertIn("consider_settlement_payment", names)
+        self.assertIn("unassign_settlement_payment", names)
+        self.assertIn("add_linked_documents", names)
+        self.assertIn("update_application_settings", names)
+        self.assertIn("archive_property", names)
+        self.assertIn("restore_property", names)
+        self.assertIn("archive_meter", names)
+        self.assertIn("restore_expense", names)
 
-        forbidden_prefixes = ("delete_", "archive_", "restore_", "import_")
+        forbidden_prefixes = ("delete_", "import_")
         for tool in tools:
             self.assertFalse(
                 tool.name.startswith(forbidden_prefixes),
@@ -283,6 +356,104 @@ class McpServerDomainToolsTests(unittest.TestCase):
             {"owner_type": "expense", "owner_id": expense["id"]},
         )
         self.assertEqual(docs["documents"], [])
+
+        with closing(self.database.connect(rows=True)) as conn:
+            update_paperless_settings(
+                conn,
+                {"base_url": "https://paperless.example.test", "api_token": "secret-token"},
+            )
+            conn.commit()
+
+        added_docs = self._call_tool(
+            "add_linked_documents",
+            {
+                "owner_type": "expense",
+                "owner_id": expense["id"],
+                "documents": [
+                    {
+                        "filename": "wasserrechnung.txt",
+                        "content_type": "text/plain",
+                        "content_base64": base64.b64encode(b"Rechnung 240 EUR").decode("ascii"),
+                    }
+                ],
+            },
+        )
+        self.assertEqual(len(added_docs["documents"]), 1)
+        self.assertEqual(added_docs["documents"][0]["filename"], "wasserrechnung.txt")
+        self.assertEqual(added_docs["documents"][0]["paperless_document_id"], "7002")
+
+        updated_settings = self._call_tool(
+            "update_application_settings",
+            {
+                "show_delete_actions": False,
+                "sender_name": "MCP Hausverwaltung",
+                "sender_street": "Parkweg 1",
+                "sender_city": "10115 Berlin",
+            },
+        )
+        self.assertFalse(updated_settings["show_delete_actions"])
+        self.assertEqual(updated_settings["sender_name"], "MCP Hausverwaltung")
+
+        # Archive & restore lifecycle across all archivable entities
+        for archive_tool, restore_tool, arg_name, entity_id in (
+            ("archive_room", "restore_room", "room_id", room["id"]),
+            ("archive_unit", "restore_unit", "unit_id", unit["id"]),
+            ("archive_building", "restore_building", "building_id", building["id"]),
+            ("archive_property", "restore_property", "property_id", prop["id"]),
+            ("archive_meter", "restore_meter", "meter_id", meter["id"]),
+            ("archive_expense", "restore_expense", "expense_id", expense["id"]),
+        ):
+            archived = self._call_tool(archive_tool, {arg_name: entity_id})
+            self.assertTrue(archived["is_archived"], archive_tool)
+            restored = self._call_tool(restore_tool, {arg_name: entity_id})
+            self.assertFalse(restored["is_archived"], restore_tool)
+
+    def test_settlement_run_and_payment_write_tools(self) -> None:
+        with closing(self.database.connect(rows=True)) as conn:
+            conn.execute("UPDATE leases SET gnucash_nk_account_guid = 'nk-mcp-1' WHERE id = 1")
+            update_gnucash_settings(
+                conn,
+                {
+                    "host": "localhost",
+                    "port": 5432,
+                    "database": "books",
+                    "username": "reader",
+                    "password": "secret",
+                    "sslmode": "require",
+                },
+            )
+            conn.commit()
+
+        refreshed_period = self._call_tool(
+            "refresh_settlement_payments",
+            {"property_id": 1, "period_start": "2025-01-01", "period_end": "2025-12-31"},
+        )
+        self.assertEqual(refreshed_period["import"]["imported"], 1)
+
+        run = self._call_tool("create_settlement_run", {"property_id": 1, "year": 2025})
+        self.assertTrue(run["created"])
+        run_id = run["id"]
+
+        refreshed_run = self._call_tool("refresh_settlement_run_payments", {"settlement_id": run_id})
+        self.assertEqual(len(refreshed_run["overview"]["open_payments"]), 1)
+
+        considered = self._call_tool(
+            "consider_settlement_payment",
+            {"settlement_id": run_id, "split_guid": "mcp-payment-1"},
+        )
+        self.assertEqual(len(considered["considered_payments"]), 1)
+
+        unassigned = self._call_tool(
+            "unassign_settlement_payment",
+            {"settlement_id": run_id, "split_guid": "mcp-payment-1"},
+        )
+        self.assertEqual(len(unassigned["considered_payments"]), 0)
+
+        considered_all = self._call_tool(
+            "consider_all_settlement_payments",
+            {"settlement_id": run_id},
+        )
+        self.assertEqual(len(considered_all["considered_payments"]), 1)
 
 
 class McpHttpAndCliIntegrationTests(unittest.TestCase):

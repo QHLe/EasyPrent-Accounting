@@ -66,10 +66,11 @@ Typgenerierung.
 
 EasyPrent Accounting stellt einen [Model Context Protocol](https://modelcontextprotocol.io/)-Server
 über das offizielle Python-MCP-SDK (`FastMCP`) bereit. Er unterstützt sowohl
-**Stdio** als auch **Streamable HTTP** und deckt Lesezugriffe sowie das
-Erfassen und Bearbeiten von Bestands-, Mieter-, Zähler-, Kosten-, Jahreskosten-
-und Abschreibungsdaten ab. Destruktive Aktionen (Löschen, Archivieren,
-Wiederherstellen, Backup-Import) sind über MCP bewusst nicht freigegeben.
+**Stdio** als auch **Streamable HTTP** und deckt alle fachlichen Lese- und
+Schreiboperationen ab (Bestands-, Mieter-, Zähler-, Kosten-, Jahreskosten-,
+Abschreibungs-, Abrechnungslauf-, Zahlungs-, Dokument- und Einstellungsdaten
+inkl. Archivieren/Wiederherstellen). Destruktive Löschoperationen (`delete_*`)
+und der Backup-Import sind über MCP bewusst nicht freigegeben.
 
 ### Streamable HTTP (integriert in FastAPI, JSON-only ohne SSE)
 

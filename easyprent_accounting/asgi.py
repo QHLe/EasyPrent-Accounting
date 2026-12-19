@@ -53,6 +53,7 @@ def create_asgi_app(
     paperless_adapter = paperless or UrllibPaperlessAdapter()
     mcp_server = create_mcp_server(
         config,
+        gnucash_reader=gnucash_reader,
         paperless=paperless_adapter,
         host="0.0.0.0",
         streamable_http_path=DEFAULT_STREAMABLE_HTTP_PATH,
