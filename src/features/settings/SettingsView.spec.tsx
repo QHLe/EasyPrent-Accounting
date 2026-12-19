@@ -199,7 +199,7 @@ describe('connection settings', () => {
     });
 
     expect(post).toHaveBeenCalledWith('/api/v1/settings/mcp/api-key');
-    expect(container.querySelector<HTMLInputElement>('#mcpCreatedApiKey')?.value).toBe('ep_mcp_generated_secret_1234');
+    expect(container.querySelector<HTMLTextAreaElement>('#mcpCreatedApiKey')?.value).toBe('ep_mcp_generated_secret_1234');
     expect(container.querySelector<HTMLInputElement>('#mcpKeyMasked')?.value).toBe('ep_mcp_••••••••1234');
     expect(container.textContent).toContain('MCP-API-Key erstellt.');
 

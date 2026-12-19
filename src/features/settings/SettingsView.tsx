@@ -133,10 +133,23 @@ export function SettingsView() {
   const handleCopyMcpKey = async () => {
     if (!createdMcpKey) return;
     try {
-      await navigator.clipboard.writeText(createdMcpKey);
+      if (window.isSecureContext && navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(createdMcpKey);
+      } else {
+        const element = document.getElementById('mcpCreatedApiKey') as HTMLTextAreaElement | null;
+        if (element) {
+          element.focus();
+          element.select();
+          element.setSelectionRange(0, createdMcpKey.length);
+        }
+        const copied = typeof document.execCommand === 'function' && document.execCommand('copy');
+        if (!copied) {
+          throw new Error('copy unavailable');
+        }
+      }
       showMessage({ type: 'success', text: 'MCP-API-Key in die Zwischenablage kopiert.' });
     } catch {
-      showMessage({ type: 'error', text: 'Kopieren in die Zwischenablage fehlgeschlagen.' });
+      showMessage({ type: 'error', text: 'Automatisches Kopieren nicht möglich – bitte Key markieren und mit Strg+C kopieren.' });
     }
   };
 
@@ -304,19 +317,39 @@ export function SettingsView() {
         )}
 
         {createdMcpKey && (
-          <div className="message success" style={{ marginTop: '1rem', padding: '0.75rem' }}>
-            <p style={{ margin: '0 0 0.5rem 0' }}>
+          <div
+            className="message success"
+            style={{
+              marginTop: '1rem',
+              padding: '0.75rem 1rem',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'stretch',
+              gap: '0.5rem',
+            }}
+          >
+            <p style={{ margin: 0 }}>
               <strong>Neuer MCP-API-Key</strong> – bitte jetzt kopieren, er wird danach nicht erneut im Klartext angezeigt:
             </p>
-            <div style={{ display: 'flex', gap: '0.5rem', alignItems: 'center' }}>
-              <input
-                id="mcpCreatedApiKey"
-                type="text"
-                readOnly
-                value={createdMcpKey}
-                className="input"
-                style={{ flex: 1, fontFamily: 'monospace' }}
-              />
+            <textarea
+              id="mcpCreatedApiKey"
+              readOnly
+              rows={2}
+              value={createdMcpKey}
+              onFocus={event => event.currentTarget.select()}
+              onClick={event => event.currentTarget.select()}
+              className="input"
+              style={{
+                width: '100%',
+                boxSizing: 'border-box',
+                fontFamily: 'monospace',
+                fontSize: '0.95rem',
+                wordBreak: 'break-all',
+                resize: 'none',
+                userSelect: 'all',
+              }}
+            />
+            <div>
               <button type="button" className="button" onClick={handleCopyMcpKey}>
                 Kopieren
               </button>
