@@ -1,4 +1,5 @@
 import { AppShell, type ShellSection } from './app/AppShell';
+import { ActivityLogView } from './features/activity-log';
 import { AssetRegistryView } from './features/asset-registry';
 import { DashboardView } from './features/dashboard';
 import { DepreciationView } from './features/depreciation';
@@ -14,6 +15,7 @@ const sections: readonly ShellSection[] = [
   { id: 'tenancy', label: 'Mieterverwaltung', content: <TenancyView /> },
   { id: 'settlements', label: 'Abrechnungen', content: <SettlementsView /> },
   { id: 'depreciation', label: 'Abschreibungen', content: <DepreciationView /> },
+  { id: 'activity-log', label: 'Verlauf', aliases: ['history', 'log'], content: <ActivityLogView /> },
   { id: 'settings', label: 'Einstellungen', content: <SettingsView /> },
 ];
 

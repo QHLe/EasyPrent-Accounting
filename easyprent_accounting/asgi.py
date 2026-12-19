@@ -20,6 +20,7 @@ from .config import AppConfig, load_config
 from .domain import DomainError
 from .integrations.gnucash import GnuCashReader
 from .integrations.paperless import PaperlessAdapter, UrllibPaperlessAdapter
+from .http_activity_log import router as activity_log_router
 from .http_asset_registry import router as asset_router
 from .http_dashboard import router as dashboard_router
 from .http_depreciation import router as depreciation_router
@@ -92,6 +93,7 @@ def create_asgi_app(
     app.include_router(settlement_documents_router)
     app.include_router(depreciation_router)
     app.include_router(dashboard_router)
+    app.include_router(activity_log_router)
 
     @app.get("/api/v1/health", tags=["Health"])
     def health() -> dict:

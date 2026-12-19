@@ -8,6 +8,7 @@ from urllib.parse import quote
 from fastapi import APIRouter, Path, Request, Response
 from pydantic import Field
 
+from .activity_log import ActivityLog, describe_action
 from .http_db import ReadConnection, WriteConnection, run_short_write_transaction
 from .http_models import HttpModel
 from .linked_documents import DocumentOwner, LinkedDocuments, get_paperless_status
@@ -117,11 +118,28 @@ def add_documents(
     prepared = LinkedDocuments(connection, paperless).prepare_add(
         resource_type, owner_id, payload.model_dump(exclude_none=True)
     )
+    def _persist_and_log(writer):
+        result = LinkedDocuments(writer, paperless).persist_add(
+            resource_type, owner_id, prepared
+        )
+        entity_type, summary = describe_action("add_documents")
+        ActivityLog(writer).record(
+            source="http",
+            action="add_documents",
+            entity_type=entity_type,
+            entity_id=f"{resource_type}:{owner_id}",
+            summary=summary,
+            details={
+                "method": request.method,
+                "path": request.url.path,
+                "count": len(result.get("documents", [])),
+            },
+        )
+        return result
+
     return run_short_write_transaction(
         request.app.state.config.db_path,
-        lambda writer: LinkedDocuments(writer, paperless).persist_add(
-            resource_type, owner_id, prepared
-        ),
+        _persist_and_log,
     )
 
 

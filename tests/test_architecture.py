@@ -13,6 +13,7 @@ ROOT = Path(__file__).resolve().parents[1]
 PACKAGE = ROOT / "easyprent_accounting"
 FRONTEND = ROOT / "src"
 DOMAIN_MODULES = {
+    "activity_log",
     "asset_registry",
     "cost_bookings",
     "dashboard",

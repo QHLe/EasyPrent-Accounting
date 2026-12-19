@@ -1160,6 +1160,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/activity-log": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** List Activity Log */
+        get: operations["activity_log_list_activity_log"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/health": {
         parameters: {
             query?: never;
@@ -1181,6 +1198,38 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        /** ActivityLogEntryResponse */
+        ActivityLogEntryResponse: {
+            /** Id */
+            id: number;
+            /** Occurred At */
+            occurred_at: string;
+            /** Source */
+            source: string;
+            /** Action */
+            action: string;
+            /** Entity Type */
+            entity_type: string;
+            /** Entity Id */
+            entity_id?: string | null;
+            /** Summary */
+            summary: string;
+            /** Details */
+            details?: {
+                [key: string]: unknown;
+            } | null;
+        };
+        /** ActivityLogResponse */
+        ActivityLogResponse: {
+            /** Entries */
+            entries: components["schemas"]["ActivityLogEntryResponse"][];
+            /** Total Count */
+            total_count: number;
+            /** Returned Count */
+            returned_count: number;
+            /** Limit */
+            limit?: number | null;
+        };
         /** AllocationPeriodResponse */
         AllocationPeriodResponse: {
             /**
@@ -5318,6 +5367,38 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["DashboardSummaryResponse"];
+                };
+            };
+            /** @description Unprocessable Content */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ErrorResponse"];
+                };
+            };
+        };
+    };
+    activity_log_list_activity_log: {
+        parameters: {
+            query?: {
+                /** @description Optional count such as -5 for the last 5 entries; omit for all entries. */
+                limit?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ActivityLogResponse"];
                 };
             };
             /** @description Unprocessable Content */

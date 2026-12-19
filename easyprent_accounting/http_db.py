@@ -9,7 +9,52 @@ from typing import Annotated, TypeVar
 
 from fastapi import Depends, Request
 
+from .activity_log import ActivityLog, describe_action
 from .db import get_connection
+
+
+_PATH_ENTITY_ID_KEYS = (
+    "document_id",
+    "booking_id",
+    "expense_id",
+    "reading_id",
+    "meter_id",
+    "lease_id",
+    "tenant_id",
+    "room_id",
+    "unit_id",
+    "building_id",
+    "property_id",
+    "settlement_id",
+    "owner_id",
+    "split_guid",
+)
+
+
+def _record_http_write(connection: sqlite3.Connection, request: Request) -> None:
+    route = request.scope.get("route")
+    action = getattr(route, "name", None) or f"{request.method.lower()}_{request.url.path}"
+    entity_type, summary = describe_action(
+        action,
+        fallback_summary=f"{request.method} {request.url.path}",
+    )
+    path_params = dict(request.path_params)
+    entity_id = next(
+        (path_params[key] for key in _PATH_ENTITY_ID_KEYS if key in path_params),
+        None,
+    )
+    ActivityLog(connection).record(
+        source="http",
+        action=action,
+        entity_type=entity_type,
+        entity_id=entity_id,
+        summary=summary,
+        details={
+            "method": request.method,
+            "path": request.url.path,
+            **({"path_params": path_params} if path_params else {}),
+        },
+    )
 
 
 def get_read_connection(request: Request) -> Iterator[sqlite3.Connection]:
@@ -28,6 +73,7 @@ def get_read_connection(request: Request) -> Iterator[sqlite3.Connection]:
 
 
 def get_write_connection(
+    request: Request,
     connection: Annotated[sqlite3.Connection, Depends(get_read_connection, scope="function")],
 ) -> Iterator[sqlite3.Connection]:
     """Wrap one write use case in a single explicit transaction."""
@@ -35,6 +81,7 @@ def get_write_connection(
     connection.execute("BEGIN")
     try:
         yield connection
+        _record_http_write(connection, request)
         connection.commit()
     except BaseException:
         connection.rollback()

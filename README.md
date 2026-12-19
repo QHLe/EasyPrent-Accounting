@@ -72,6 +72,15 @@ Abschreibungs-, Abrechnungslauf-, Zahlungs-, Dokument- und Einstellungsdaten
 inkl. Archivieren/Wiederherstellen). Destruktive Löschoperationen (`delete_*`)
 und der Backup-Import sind über MCP bewusst nicht freigegeben.
 
+### Aktivitätsverlauf (Datenbank-Log)
+
+Alle schreibenden Datenbank-Aktionen (über Browser/API und MCP) werden mit
+Zeitstempel in der Tabelle `activity_logs` (Schema v6) protokolliert.
+Abruf im Browser unter **Verlauf**, per HTTP über `GET /api/v1/activity-log`
+(optional `?limit=-5` für die letzten 5 Einträge; ohne Parameter alle) sowie
+über das MCP-Tool `get_activity_log` (Parameter `limit: -5` bzw. leer für alle)
+und die MCP-Ressource `easyprent://activity-log`.
+
 ### Streamable HTTP (integriert in FastAPI, JSON-only ohne SSE)
 
 Wenn der Webserver läuft (`http://localhost:8020` bzw. der systemd-Dienst), ist

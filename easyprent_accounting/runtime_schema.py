@@ -15,6 +15,7 @@ from .schema_v2 import apply_schema_v2
 from .schema_v3 import apply_schema_v3
 from .schema_v4 import apply_schema_v4
 from .schema_v5 import apply_schema_v5
+from .schema_v6 import apply_schema_v6
 
 
 MIGRATIONS = (
@@ -23,6 +24,7 @@ MIGRATIONS = (
     Migration(3, "cost booking NK references", apply_schema_v3),
     Migration(4, "direct depreciation targets", apply_schema_v4),
     Migration(5, "mcp api key settings", apply_schema_v5),
+    Migration(6, "database activity log", apply_schema_v6),
 )
 
 

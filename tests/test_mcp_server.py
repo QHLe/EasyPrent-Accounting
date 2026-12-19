@@ -105,6 +105,7 @@ class McpServerDomainToolsTests(unittest.TestCase):
         tools = asyncio.run(self.mcp.list_tools())
         names = {tool.name for tool in tools}
         self.assertIn("get_dashboard_summary", names)
+        self.assertIn("get_activity_log", names)
         self.assertIn("list_assets", names)
         self.assertIn("create_cost_booking", names)
         self.assertIn("get_yearly_costs", names)
@@ -176,6 +177,7 @@ class McpServerDomainToolsTests(unittest.TestCase):
         self.assertIn("easyprent://tenancy", uris)
         self.assertIn("easyprent://expenses", uris)
         self.assertIn("easyprent://depreciation/assets", uris)
+        self.assertIn("easyprent://activity-log", uris)
 
         resource_contents = asyncio.run(self.mcp.read_resource("easyprent://dashboard/summary"))
         parsed_resource = json.loads(resource_contents[0].content)
@@ -454,6 +456,22 @@ class McpServerDomainToolsTests(unittest.TestCase):
             {"settlement_id": run_id},
         )
         self.assertEqual(len(considered_all["considered_payments"]), 1)
+
+        # Verify MCP write actions were logged with timestamps, and -5 returns last 5 while omitted returns all.
+        all_logs = self._call_tool("get_activity_log")
+        self.assertEqual(all_logs["total_count"], 6)
+        self.assertEqual(all_logs["returned_count"], 6)
+        self.assertEqual(all_logs["entries"][0]["source"], "mcp")
+        self.assertEqual(all_logs["entries"][0]["action"], "consider_all_settlement_payments")
+
+        last5_logs = self._call_tool("get_activity_log", {"limit": -5})
+        self.assertEqual(last5_logs["total_count"], 6)
+        self.assertEqual(last5_logs["returned_count"], 5)
+        self.assertEqual(last5_logs["limit"], -5)
+
+        last2_str = self._call_tool("get_activity_log", {"limit": "-2"})
+        self.assertEqual(last2_str["returned_count"], 2)
+        self.assertEqual(last2_str["limit"], -2)
 
 
 class McpHttpAndCliIntegrationTests(unittest.TestCase):

@@ -11,6 +11,7 @@ import argparse
 from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
+import inspect
 import json
 import os
 from pathlib import Path
@@ -27,6 +28,7 @@ from starlette.routing import BaseRoute, Route
 from starlette.types import ASGIApp, Receive, Scope, Send
 import uvicorn
 
+from .activity_log import ActivityLog, describe_action
 from .asset_registry import AssetRegistry, ObjectType
 from .config import AppConfig, load_config
 from .cost_bookings import CostBookings
@@ -129,6 +131,23 @@ def _require_positive_id(value: int, name: str) -> int:
     return value
 
 
+def _infer_entity_id(result: Any) -> Any:
+    if isinstance(result, tuple) and result and isinstance(result[0], dict):
+        return _infer_entity_id(result[0])
+    if not isinstance(result, dict):
+        return None
+    for key in ("id", "expense_id"):
+        if result.get(key) is not None:
+            return result[key]
+    for nested_key in ("run", "overview"):
+        nested = result.get(nested_key)
+        if isinstance(nested, dict):
+            found = _infer_entity_id(nested)
+            if found is not None:
+                return found
+    return None
+
+
 def create_mcp_server(
     config: AppConfig,
     *,
@@ -149,12 +168,33 @@ def create_mcp_server(
         finally:
             connection.close()
 
-    def run_write(operation: Callable[[sqlite3.Connection], _Result]) -> _Result:
+    def run_write(
+        operation: Callable[[sqlite3.Connection], _Result],
+        *,
+        action: str | None = None,
+        entity_id: Any = None,
+        details: dict[str, Any] | None = None,
+    ) -> _Result:
+        resolved_action = action
+        if resolved_action is None:
+            caller = inspect.currentframe()
+            parent = caller.f_back if caller is not None else None
+            resolved_action = parent.f_code.co_name if parent is not None else "mcp_write"
         connection = get_connection(config.db_path, check_same_thread=False)
         try:
             connection.execute("BEGIN")
             try:
                 result = operation(connection)
+                entity_type, summary = describe_action(resolved_action)
+                resolved_entity_id = entity_id if entity_id is not None else _infer_entity_id(result)
+                ActivityLog(connection).record(
+                    source="mcp",
+                    action=resolved_action,
+                    entity_type=entity_type,
+                    entity_id=resolved_entity_id,
+                    summary=summary,
+                    details=details,
+                )
                 connection.commit()
                 return result
             except BaseException:
@@ -182,6 +222,16 @@ def create_mcp_server(
     )
     def get_dashboard_summary() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: Dashboard(conn).summary()))
+
+    @mcp.tool(
+        annotations=_READ_ONLY,
+        description=(
+            "Get the timestamped database action history/log (database write actions only). "
+            "Pass limit=-5 (or '-5' or 5) for the last 5 entries; omit limit to return all entries."
+        ),
+    )
+    def get_activity_log(limit: int | str | None = None) -> dict[str, Any]:
+        return _to_jsonable(run_read(lambda conn: ActivityLog(conn).list_entries(limit)))
 
     @mcp.tool(
         annotations=_READ_ONLY,
@@ -1363,6 +1413,20 @@ def create_mcp_server(
     def depreciation_assets_resource() -> str:
         return json.dumps(
             {"depreciation_assets": _to_jsonable(run_read(lambda conn: Depreciation(conn).list_assets()))},
+            ensure_ascii=False,
+            indent=2,
+        )
+
+    @mcp.resource(
+        "easyprent://activity-log",
+        name="activity_log",
+        title="EasyPrent Database Activity Log",
+        description="Timestamped history of all database write actions.",
+        mime_type="application/json",
+    )
+    def activity_log_resource() -> str:
+        return json.dumps(
+            _to_jsonable(run_read(lambda conn: ActivityLog(conn).list_entries())),
             ensure_ascii=False,
             indent=2,
         )
