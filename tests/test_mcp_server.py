@@ -267,12 +267,17 @@ class McpServerDomainToolsTests(unittest.TestCase):
         )
         self._call_tool(
             "create_meter_reading",
-            {"meter_id": meter["id"], "reading_date": "2026-01-01", "reading_value": "100"},
+            {"meter_id": meter["id"], "reading_date": "2026-01-01", "reading_value": 100},
         )
         self._call_tool(
             "create_meter_reading",
-            {"meter_id": meter["id"], "reading_date": "2026-07-01", "reading_value": "130"},
+            {"meter_id": meter["id"], "reading_date": "2026-07-01", "reading_value": 130.0},
         )
+        comma_reading = self._call_tool(
+            "create_meter_reading",
+            {"meter_id": meter["id"], "reading_date": "2026-08-01", "reading_value": "135,5"},
+        )
+        self.assertEqual(comma_reading["reading_value"], "135.5")
         consumption = self._call_tool(
             "get_meter_consumption",
             {"meter_id": meter["id"], "start": "2026-01-01", "end": "2026-06-30"},

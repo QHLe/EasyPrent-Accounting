@@ -13,6 +13,8 @@ from datetime import date, datetime
 from decimal import Decimal
 import inspect
 import json
+import logging
+import math
 import os
 from pathlib import Path
 import sqlite3
@@ -66,6 +68,9 @@ DEFAULT_STREAMABLE_HTTP_PATH = "/mcp"
 
 ChargeType = Literal["one_time", "total", "monthly", "quarterly", "yearly", "consumption"]
 OrganizationType = Literal["private", "property_management"]
+DecimalInput = str | int | float
+
+logger = logging.getLogger(__name__)
 
 _READ_ONLY = ToolAnnotations(
     readOnlyHint=True,
@@ -129,6 +134,26 @@ def _require_positive_id(value: int, name: str) -> int:
     if isinstance(value, bool) or value <= 0:
         raise ValueError(f"{name} must be a positive integer")
     return value
+
+
+def _normalize_decimal_input(value: DecimalInput, field_name: str) -> str:
+    """Accept decimal strings (including German decimal comma) as well as int/float."""
+    if isinstance(value, bool):
+        raise ValueError(f"{field_name} must be numeric")
+    if isinstance(value, (int, float)):
+        if isinstance(value, float) and not math.isfinite(value):
+            raise ValueError(f"{field_name} must be finite")
+        return str(value)
+    text = value.strip()
+    if "," in text and "." not in text:
+        text = text.replace(",", ".")
+    return text
+
+
+def _normalize_optional_decimal_input(value: DecimalInput | None, field_name: str) -> str | None:
+    if value is None:
+        return None
+    return _normalize_decimal_input(value, field_name)
 
 
 def _infer_entity_id(result: Any) -> Any:
@@ -196,9 +221,11 @@ def create_mcp_server(
                     details=details,
                 )
                 connection.commit()
+                logger.info("MCP write tool %s succeeded (entity_id=%s)", resolved_action, resolved_entity_id)
                 return result
-            except BaseException:
+            except BaseException as exc:
                 connection.rollback()
+                logger.warning("MCP write tool %s failed: %s", resolved_action, exc)
                 raise
         finally:
             connection.close()
@@ -389,8 +416,8 @@ def create_mcp_server(
     )
     def create_unit(
         label: str,
-        area_sqm: str,
-        mea_percent: str,
+        area_sqm: DecimalInput,
+        mea_percent: DecimalInput,
         room_count: int,
         building_id: int | None = None,
         street: str | None = None,
@@ -405,8 +432,8 @@ def create_mcp_server(
             {
                 "building_id": building_id,
                 "label": label,
-                "area_sqm": area_sqm,
-                "mea_percent": mea_percent,
+                "area_sqm": _normalize_decimal_input(area_sqm, "area_sqm"),
+                "mea_percent": _normalize_decimal_input(mea_percent, "mea_percent"),
                 "room_count": room_count,
                 "street": street,
                 "city": city,
@@ -425,8 +452,8 @@ def create_mcp_server(
     def update_unit(
         unit_id: int,
         label: str,
-        area_sqm: str,
-        mea_percent: str,
+        area_sqm: DecimalInput,
+        mea_percent: DecimalInput,
         room_count: int,
         building_id: int | None = None,
         street: str | None = None,
@@ -442,8 +469,8 @@ def create_mcp_server(
             {
                 "building_id": building_id,
                 "label": label,
-                "area_sqm": area_sqm,
-                "mea_percent": mea_percent,
+                "area_sqm": _normalize_decimal_input(area_sqm, "area_sqm"),
+                "mea_percent": _normalize_decimal_input(mea_percent, "mea_percent"),
                 "room_count": room_count,
                 "street": street,
                 "city": city,
@@ -461,16 +488,18 @@ def create_mcp_server(
     def create_room(
         unit_id: int,
         label: str,
-        area_sqm: str | None = None,
-        area_share_percent: str | None = None,
+        area_sqm: DecimalInput | None = None,
+        area_share_percent: DecimalInput | None = None,
     ) -> dict[str, Any]:
         _require_positive_id(unit_id, "unit_id")
         payload = _compact_payload(
             {
                 "unit_id": unit_id,
                 "label": label,
-                "area_sqm": area_sqm,
-                "area_share_percent": area_share_percent,
+                "area_sqm": _normalize_optional_decimal_input(area_sqm, "area_sqm"),
+                "area_share_percent": _normalize_optional_decimal_input(
+                    area_share_percent, "area_share_percent"
+                ),
             }
         )
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_room(payload)))
@@ -483,8 +512,8 @@ def create_mcp_server(
         room_id: int,
         unit_id: int,
         label: str,
-        area_sqm: str | None = None,
-        area_share_percent: str | None = None,
+        area_sqm: DecimalInput | None = None,
+        area_share_percent: DecimalInput | None = None,
     ) -> dict[str, Any]:
         _require_positive_id(room_id, "room_id")
         _require_positive_id(unit_id, "unit_id")
@@ -492,8 +521,10 @@ def create_mcp_server(
             {
                 "unit_id": unit_id,
                 "label": label,
-                "area_sqm": area_sqm,
-                "area_share_percent": area_share_percent,
+                "area_sqm": _normalize_optional_decimal_input(area_sqm, "area_sqm"),
+                "area_share_percent": _normalize_optional_decimal_input(
+                    area_share_percent, "area_share_percent"
+                ),
             }
         )
         return _to_jsonable(
@@ -630,8 +661,8 @@ def create_mcp_server(
     )
     def create_lease(
         tenant_id: int,
-        rent_cold: str,
-        additional_charges_advance: str,
+        rent_cold: DecimalInput,
+        additional_charges_advance: DecimalInput,
         occupant_count: int,
         start_date: str,
         unit_id: int | None = None,
@@ -650,8 +681,10 @@ def create_mcp_server(
             "tenant_id": tenant_id,
             "unit_id": unit_id,
             "room_id": room_id,
-            "rent_cold": rent_cold,
-            "additional_charges_advance": additional_charges_advance,
+            "rent_cold": _normalize_decimal_input(rent_cold, "rent_cold"),
+            "additional_charges_advance": _normalize_decimal_input(
+                additional_charges_advance, "additional_charges_advance"
+            ),
             "occupant_count": occupant_count,
             "start_date": Date.from_isoformat(start_date).isoformat(),
             "end_date": Date.from_isoformat(end_date).isoformat() if end_date is not None else None,
@@ -668,8 +701,8 @@ def create_mcp_server(
     def update_lease(
         lease_id: int,
         tenant_id: int,
-        rent_cold: str,
-        additional_charges_advance: str,
+        rent_cold: DecimalInput,
+        additional_charges_advance: DecimalInput,
         occupant_count: int,
         start_date: str,
         unit_id: int | None = None,
@@ -689,8 +722,10 @@ def create_mcp_server(
             "tenant_id": tenant_id,
             "unit_id": unit_id,
             "room_id": room_id,
-            "rent_cold": rent_cold,
-            "additional_charges_advance": additional_charges_advance,
+            "rent_cold": _normalize_decimal_input(rent_cold, "rent_cold"),
+            "additional_charges_advance": _normalize_decimal_input(
+                additional_charges_advance, "additional_charges_advance"
+            ),
             "occupant_count": occupant_count,
             "start_date": Date.from_isoformat(start_date).isoformat(),
             "end_date": Date.from_isoformat(end_date).isoformat() if end_date is not None else None,
@@ -794,13 +829,13 @@ def create_mcp_server(
     def create_meter_reading(
         meter_id: int,
         reading_date: str,
-        reading_value: str,
+        reading_value: DecimalInput,
     ) -> dict[str, Any]:
         _require_positive_id(meter_id, "meter_id")
         payload = {
             "meter_id": meter_id,
             "reading_date": Date.from_isoformat(reading_date).isoformat(),
-            "reading_value": reading_value,
+            "reading_value": _normalize_decimal_input(reading_value, "reading_value"),
         }
         return _to_jsonable(run_write(lambda conn: Metering(conn).create_reading(payload)))
 
@@ -866,7 +901,7 @@ def create_mcp_server(
         expense_category: str,
         allocation_method: str,
         charge_type: ChargeType,
-        amount: str,
+        amount: DecimalInput,
         beneficiary_name: str | None = None,
         label: str | None = None,
         booking_date: str | None = None,
@@ -874,8 +909,8 @@ def create_mcp_server(
         period_end: str | None = None,
         meter_id: int | None = None,
         consumption_unit: str | None = None,
-        consumption_value: str | None = None,
-        conversion_factor: str | None = None,
+        consumption_value: DecimalInput | None = None,
+        conversion_factor: DecimalInput | None = None,
     ) -> dict[str, Any]:
         _require_positive_id(object_id, "object_id")
         if meter_id is not None:
@@ -889,14 +924,18 @@ def create_mcp_server(
                 "label": label,
                 "allocation_method": allocation_method,
                 "charge_type": charge_type,
-                "amount": amount,
+                "amount": _normalize_decimal_input(amount, "amount"),
                 "booking_date": Date.from_isoformat(booking_date).isoformat() if booking_date else None,
                 "period_start": Date.from_isoformat(period_start).isoformat() if period_start else None,
                 "period_end": Date.from_isoformat(period_end).isoformat() if period_end else None,
                 "meter_id": meter_id,
                 "consumption_unit": consumption_unit,
-                "consumption_value": consumption_value,
-                "conversion_factor": conversion_factor,
+                "consumption_value": _normalize_optional_decimal_input(
+                    consumption_value, "consumption_value"
+                ),
+                "conversion_factor": _normalize_optional_decimal_input(
+                    conversion_factor, "conversion_factor"
+                ),
             }
         )
         return _to_jsonable(run_write(lambda conn: Expenses(conn).create(payload)))
@@ -912,7 +951,7 @@ def create_mcp_server(
         expense_category: str,
         allocation_method: str,
         charge_type: ChargeType,
-        amount: str,
+        amount: DecimalInput,
         beneficiary_name: str | None = None,
         label: str | None = None,
         booking_date: str | None = None,
@@ -920,8 +959,8 @@ def create_mcp_server(
         period_end: str | None = None,
         meter_id: int | None = None,
         consumption_unit: str | None = None,
-        consumption_value: str | None = None,
-        conversion_factor: str | None = None,
+        consumption_value: DecimalInput | None = None,
+        conversion_factor: DecimalInput | None = None,
     ) -> dict[str, Any]:
         _require_positive_id(expense_id, "expense_id")
         _require_positive_id(object_id, "object_id")
@@ -936,14 +975,18 @@ def create_mcp_server(
                 "label": label,
                 "allocation_method": allocation_method,
                 "charge_type": charge_type,
-                "amount": amount,
+                "amount": _normalize_decimal_input(amount, "amount"),
                 "booking_date": Date.from_isoformat(booking_date).isoformat() if booking_date else None,
                 "period_start": Date.from_isoformat(period_start).isoformat() if period_start else None,
                 "period_end": Date.from_isoformat(period_end).isoformat() if period_end else None,
                 "meter_id": meter_id,
                 "consumption_unit": consumption_unit,
-                "consumption_value": consumption_value,
-                "conversion_factor": conversion_factor,
+                "consumption_value": _normalize_optional_decimal_input(
+                    consumption_value, "consumption_value"
+                ),
+                "conversion_factor": _normalize_optional_decimal_input(
+                    conversion_factor, "conversion_factor"
+                ),
             }
         )
         return _to_jsonable(run_write(lambda conn: Expenses(conn).update(expense_id, payload)))
@@ -1007,7 +1050,7 @@ def create_mcp_server(
         object_id: int,
         label: str,
         booking_date: str,
-        amount: str,
+        amount: DecimalInput,
         is_recoverable: bool,
         expense_id: int | None = None,
     ) -> dict[str, Any]:
@@ -1019,7 +1062,7 @@ def create_mcp_server(
             "object_id": object_id,
             "label": label,
             "booking_date": Date.from_isoformat(booking_date).isoformat(),
-            "amount": amount,
+            "amount": _normalize_decimal_input(amount, "amount"),
             "is_recoverable": is_recoverable,
             "expense_id": expense_id,
         }
@@ -1035,7 +1078,7 @@ def create_mcp_server(
         object_id: int,
         label: str,
         booking_date: str,
-        amount: str,
+        amount: DecimalInput,
         is_recoverable: bool,
         expense_id: int | None = None,
     ) -> dict[str, Any]:
@@ -1048,7 +1091,7 @@ def create_mcp_server(
             "object_id": object_id,
             "label": label,
             "booking_date": Date.from_isoformat(booking_date).isoformat(),
-            "amount": amount,
+            "amount": _normalize_decimal_input(amount, "amount"),
             "is_recoverable": is_recoverable,
             "expense_id": expense_id,
         }
@@ -1094,8 +1137,8 @@ def create_mcp_server(
     )
     def create_depreciation_asset(
         asset_name: str,
-        acquisition_cost: str,
-        building_share_percent: str,
+        acquisition_cost: DecimalInput,
+        building_share_percent: DecimalInput,
         useful_life_years: int,
         placed_in_service: str,
         object_type: ObjectType | None = None,
@@ -1112,8 +1155,10 @@ def create_mcp_server(
                 "object_type": object_type,
                 "object_id": object_id,
                 "asset_name": asset_name,
-                "acquisition_cost": acquisition_cost,
-                "building_share_percent": building_share_percent,
+                "acquisition_cost": _normalize_decimal_input(acquisition_cost, "acquisition_cost"),
+                "building_share_percent": _normalize_decimal_input(
+                    building_share_percent, "building_share_percent"
+                ),
                 "useful_life_years": useful_life_years,
                 "placed_in_service": Date.from_isoformat(placed_in_service).isoformat(),
             }
@@ -1475,7 +1520,44 @@ class _McpHttpGuardASGIApp:
                 )
                 await response(scope, receive, send)
                 return
+
+            response_chunks: list[bytes] = []
+            response_status = 200
+
+            async def logging_send(message: Any) -> None:
+                nonlocal response_status
+                if message.get("type") == "http.response.start":
+                    response_status = int(message.get("status", 200))
+                elif message.get("type") == "http.response.body":
+                    body = message.get("body", b"")
+                    if body:
+                        response_chunks.append(body)
+                    if not message.get("more_body", False) and response_chunks:
+                        _log_mcp_http_error(response_status, b"".join(response_chunks))
+                await send(message)
+
+            await self._app(scope, receive, logging_send)
+            return
         await self._app(scope, receive, send)
+
+
+def _log_mcp_http_error(status: int, raw_body: bytes) -> None:
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        if status >= 400:
+            logger.warning("MCP HTTP error %s: %s", status, raw_body[:300])
+        return
+    if not isinstance(payload, dict):
+        return
+    if "error" in payload:
+        logger.warning("MCP JSON-RPC error (HTTP %s): %s", status, payload["error"])
+        return
+    result = payload.get("result")
+    if isinstance(result, dict) and result.get("isError"):
+        content = result.get("content") or []
+        message = content[0].get("text") if content and isinstance(content[0], dict) else result
+        logger.warning("MCP tool error (HTTP %s): %s", status, message)
 
 
 def _extract_api_key(headers: Headers) -> str | None:
