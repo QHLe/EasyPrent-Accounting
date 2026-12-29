@@ -221,7 +221,9 @@ class RealEstateSuiteModule:
                 orgs = assets.get("organizations", [])
                 org = next((o for o in orgs if o.get("name") == body.organization_name), None)
                 if org is None:
-                    org = registry.create_organization({"name": body.organization_name})
+                    org = registry.create_organization(
+                        {"name": body.organization_name, "organization_type": "private"}
+                    )
                 created = registry.create_property(
                     {
                         "organization_id": org["id"],
