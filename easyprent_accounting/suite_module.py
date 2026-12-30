@@ -2,23 +2,41 @@
 
 from __future__ import annotations
 
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Callable, Coroutine
 from contextlib import asynccontextmanager
+from dataclasses import replace
 from datetime import date
 from typing import TYPE_CHECKING, Annotated, Any
 
-from fastapi import APIRouter, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request, Response
+from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from easyprent_accounting.asset_registry import AssetRegistry
+from easyprent_accounting.config import load_config
 from easyprent_accounting.cost_bookings import CostBookings
 from easyprent_accounting.db import get_connection
 from easyprent_accounting.domain import DomainError
+from easyprent_accounting.http_activity_log import router as activity_log_router
+from easyprent_accounting.http_asset_registry import router as asset_router
+from easyprent_accounting.http_cost_bookings import router as cost_bookings_router
+from easyprent_accounting.http_dashboard import router as dashboard_router
+from easyprent_accounting.http_depreciation import router as depreciation_router
+from easyprent_accounting.http_expenses import router as expenses_router
+from easyprent_accounting.http_linked_documents import router as linked_documents_router
+from easyprent_accounting.http_metering import router as metering_router
+from easyprent_accounting.http_models import ErrorDetail, ErrorResponse
+from easyprent_accounting.http_settings import router as settings_router
+from easyprent_accounting.http_settlement_documents import router as settlement_documents_router
+from easyprent_accounting.http_settlements import router as settlements_router
+from easyprent_accounting.http_tenancy import router as tenancy_router
 from easyprent_accounting.integrations.gnucash import (
     GnuCashAccount,
     GnuCashIntegrationError,
     GnuCashPayment,
 )
+from easyprent_accounting.integrations.paperless import paperless_document_url
 from easyprent_accounting.runtime_schema import prepare_database
 from easyprent_accounting.tenancy import Tenancy
 
@@ -28,6 +46,8 @@ if TYPE_CHECKING:
 
 class SuiteLedgerReader:
     """Adapts `suite_core.LedgerPort` (Beancount & piecash) to EasyPrent's `GnuCashReader`."""
+
+    provides_connection = True
 
     def __init__(self, ledger: LedgerPort | None, *, default_ledger_id: str = "main") -> None:
         self._ledger = ledger
@@ -101,8 +121,11 @@ class SuiteLedgerReader:
 class SuiteArchiveAdapter:
     """Adapts `suite_core.ArchivePort` to EasyPrent's `PaperlessAdapter`."""
 
-    def __init__(self, archive: ArchivePort | None) -> None:
+    provides_credentials = True
+
+    def __init__(self, archive: ArchivePort | None, *, base_url: str = "") -> None:
         self._archive = archive
+        self.base_url = base_url if (archive is not None and archive.is_enabled()) else ""
 
     def check_reachability(self, base_url: str, token: str) -> tuple[bool, str]:
         del base_url, token
@@ -120,7 +143,7 @@ class SuiteArchiveAdapter:
     ) -> dict[str, Any]:
         from suite_core import ArchiveIntegrationError
 
-        del base_url, token
+        del token
         if self._archive is None or not self._archive.is_enabled():
             raise ArchiveIntegrationError("Suite ArchivePort is disabled.")
         result = self._archive.upload_document(
@@ -128,7 +151,18 @@ class SuiteArchiveAdapter:
             content=content_blob,
             content_type=content_type,
         )
-        return {"document_id": result.document_id, "task_id": result.task_id}
+        effective_base = self.base_url or base_url
+        return {
+            "paperless_document_id": result.document_id,
+            "paperless_task_id": result.task_id,
+            "paperless_reference_url": (
+                paperless_document_url(effective_base, result.document_id)
+                if result.document_id and effective_base
+                else None
+            ),
+            "upload_status": "paperless_uploaded" if result.document_id else "paperless_queued",
+            "upload_error": None,
+        }
 
     def resolve_task(self, base_url: str, token: str, task_id: str) -> dict[str, Any]:
         from suite_core import ArchiveIntegrationError
@@ -137,7 +171,67 @@ class SuiteArchiveAdapter:
         if self._archive is None or not self._archive.is_enabled():
             raise ArchiveIntegrationError("Suite ArchivePort is disabled.")
         result = self._archive.resolve_upload_task(task_id)
-        return {"document_id": result.document_id, "task_id": result.task_id}
+        return {
+            "upload_status": "paperless_uploaded" if result.document_id else "paperless_queued",
+            "paperless_document_id": result.document_id,
+            "upload_error": None,
+        }
+
+    def download_document(
+        self,
+        base_url: str,
+        token: str,
+        paperless_document_id: str,
+        fallback_filename: str,
+        fallback_content_type: str = "application/octet-stream",
+    ) -> dict[str, Any]:
+        del base_url, token, paperless_document_id, fallback_filename, fallback_content_type
+        raise ValueError("Direct Paperless binary download is managed via Paperless web view.")
+
+
+class _SuiteEasyPrentRoute(APIRoute):
+    """Maps EasyPrent `DomainError` and `ValueError` to `422` without mutating host handlers."""
+
+    def get_route_handler(self) -> Callable[[Request], Coroutine[Any, Any, Response]]:
+        original_handler = super().get_route_handler()
+
+        async def wrapped_handler(request: Request) -> Response:
+            try:
+                return await original_handler(request)
+            except DomainError as exc:
+                return JSONResponse(
+                    status_code=422,
+                    content=ErrorResponse(
+                        error=ErrorDetail(code=exc.code, reason=exc.reason)
+                    ).model_dump(mode="json"),
+                )
+            except ValueError as exc:
+                return JSONResponse(
+                    status_code=422,
+                    content=ErrorResponse(
+                        error=ErrorDetail(
+                            code="invalid_value", reason=str(exc) or "Invalid value"
+                        )
+                    ).model_dump(mode="json"),
+                )
+
+        return wrapped_handler
+
+
+def _strip_api_prefix(source_router: APIRouter, target_router: APIRouter) -> None:
+    for route in source_router.routes:
+        if isinstance(route, APIRoute):
+            stripped_path = route.path.removeprefix("/api") or "/"
+            target_router.add_api_route(
+                stripped_path,
+                route.endpoint,
+                methods=list(route.methods or ()),
+                status_code=route.status_code,
+                response_model=route.response_model,
+                response_class=route.response_class,
+                responses=route.responses,
+                name=route.name,
+            )
 
 
 class PropertyCreateInput(BaseModel):
@@ -200,8 +294,39 @@ class RealEstateSuiteModule:
 
         default_ledger = next(iter(ctx.config.ledgers), "main") if ctx.config and ctx.config.ledgers else "main"
         ledger_reader = SuiteLedgerReader(ctx.ledger, default_ledger_id=default_ledger)
+        archive_base_url = (
+            str(ctx.config.archive.base_url or "")
+            if ctx.config is not None and ctx.config.archive is not None
+            else ""
+        )
+        paperless_adapter = SuiteArchiveAdapter(ctx.archive, base_url=archive_base_url)
+        ep_config = replace(load_config({}), db_path=db_path)
 
-        router = APIRouter()
+        async def _bind_request_state(request: Request) -> None:
+            request.state.easyprent_config = ep_config
+            request.state.easyprent_gnucash_reader = ledger_reader
+            request.state.easyprent_paperless = paperless_adapter
+
+        router = APIRouter(
+            route_class=_SuiteEasyPrentRoute,
+            dependencies=[Depends(_bind_request_state)],
+        )
+
+        for domain_router in (
+            expenses_router,
+            cost_bookings_router,
+            asset_router,
+            metering_router,
+            tenancy_router,
+            settings_router,
+            linked_documents_router,
+            settlements_router,
+            settlement_documents_router,
+            depreciation_router,
+            dashboard_router,
+            activity_log_router,
+        ):
+            _strip_api_prefix(domain_router, router)
 
         @router.get("/assets")
         def list_assets() -> dict[str, Any]:

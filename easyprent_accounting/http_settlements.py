@@ -9,7 +9,7 @@ from typing import Annotated, Self
 from fastapi import APIRouter, Path, Query, Request, Response
 from pydantic import Field, model_validator
 
-from .http_db import ReadConnection, WriteConnection
+from .http_db import ReadConnection, WriteConnection, resolve_gnucash_reader
 from .http_models import HttpModel
 from .settlement_runs import (
     consider_all_settlement_payments,
@@ -222,7 +222,7 @@ def refresh_settlement(
     period_end = payload.period_end.isoformat()
     imported = import_gnucash_payments_for_period(
         connection, payload.property_id, period_start, period_end, payload.unit_id,
-        reader=request.app.state.gnucash_reader,
+        reader=resolve_gnucash_reader(request),
     )
     settlement = Settlements(connection).for_period(
         payload.property_id, period_start, period_end, payload.unit_id
@@ -240,7 +240,7 @@ def refresh_run_payments(
     connection: WriteConnection,
 ) -> SettlementRunRefreshResponse:
     imported = refresh_settlement_run_payments(
-        connection, settlement_id, reader=request.app.state.gnucash_reader
+        connection, settlement_id, reader=resolve_gnucash_reader(request)
     )
     overview = get_settlement_run_overview(connection, settlement_id)
     return SettlementRunRefreshResponse.model_validate({"import": imported, "overview": overview})

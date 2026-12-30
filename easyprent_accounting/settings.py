@@ -491,9 +491,12 @@ def list_gnucash_accounts(
     reader: GnuCashReader | None = None,
 ) -> list[dict]:
     active_reader = reader or PiecashGnuCashReader()
-    accounts: list[GnuCashAccount] = active_reader.list_accounts(
-        get_gnucash_connection_settings(connection)
+    connection_settings = (
+        {}
+        if getattr(active_reader, "provides_connection", False)
+        else get_gnucash_connection_settings(connection)
     )
+    accounts: list[GnuCashAccount] = active_reader.list_accounts(connection_settings)
     return [
         {
             "guid": account.guid,

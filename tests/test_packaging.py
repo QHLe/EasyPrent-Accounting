@@ -242,6 +242,11 @@ include = ["easyprent_accounting*"]
         venv_dir = temp_dir / "venv"
         subprocess.run([sys.executable, "-m", "venv", str(venv_dir)], check=True)
         venv_python = venv_dir / "bin" / "python"
+        subprocess.run(
+            [str(venv_python), "-m", "pip", "uninstall", "-y", "setuptools"],
+            capture_output=True,
+            check=False,
+        )
         no_backend = subprocess.run(
             [str(venv_python), "-I", "-c", "import setuptools"],
             capture_output=True,
