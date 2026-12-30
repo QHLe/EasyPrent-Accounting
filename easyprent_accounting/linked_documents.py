@@ -30,10 +30,22 @@ def _latest_paperless_credentials(connection: sqlite3.Connection) -> tuple[str, 
     return str(row["base_url"] or ""), str(row["api_token"] or "")
 
 
+def _resolve_paperless_credentials(
+    connection: sqlite3.Connection,
+    paperless: PaperlessAdapter,
+) -> tuple[str, str]:
+    if getattr(paperless, "provides_credentials", False):
+        base_url = str(getattr(paperless, "base_url", "") or "")
+        if base_url:
+            return base_url, "__suite_archive__"
+        return "", ""
+    return _latest_paperless_credentials(connection)
+
+
 def get_paperless_status(
     connection: sqlite3.Connection, paperless: PaperlessAdapter
 ) -> dict:
-    base_url, token = _latest_paperless_credentials(connection)
+    base_url, token = _resolve_paperless_credentials(connection, paperless)
     timestamp = datetime.now(UTC).replace(microsecond=0).isoformat()
     if base_url == "" or token == "":
         return {
@@ -280,7 +292,7 @@ class LinkedDocuments:
         """Ask Paperless about one queued task without writing SQLite."""
 
         owner = _owner(resource_type)
-        base_url, token = _latest_paperless_credentials(self.connection)
+        base_url, token = _resolve_paperless_credentials(self.connection, self.paperless)
         if not base_url or not token:
             return []
         where = f"{owner.owner_field} = ? AND upload_status = 'paperless_queued'"
@@ -383,7 +395,7 @@ class LinkedDocuments:
 
         owner = _owner(resource_type)
         _require_owner(self.connection, owner, resource_id, editable=True)
-        base_url, token = _latest_paperless_credentials(self.connection)
+        base_url, token = _resolve_paperless_credentials(self.connection, self.paperless)
         normalized = _normalize_linked_documents_payload(payload, base_url)
         prepared = []
         for document in normalized:
@@ -497,7 +509,7 @@ class LinkedDocuments:
                 "content_blob": content_blob,
             }
         if row["paperless_document_id"] not in (None, ""):
-            base_url, token = _latest_paperless_credentials(self.connection)
+            base_url, token = _resolve_paperless_credentials(self.connection, self.paperless)
             return self.paperless.download_document(
                 base_url,
                 token,

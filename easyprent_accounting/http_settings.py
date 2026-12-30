@@ -7,7 +7,7 @@ from typing import Any, Annotated
 from fastapi import APIRouter, Request
 from pydantic import Field
 
-from .http_db import ReadConnection, WriteConnection
+from .http_db import ReadConnection, WriteConnection, resolve_gnucash_reader
 from .http_models import HttpModel
 from .settings import (
     create_mcp_api_key,
@@ -151,7 +151,7 @@ def write_gnucash_settings(payload: GnuCashSettingsWrite, connection: WriteConne
 
 @router.get("/gnucash/accounts", response_model=list[GnuCashAccountResponse])
 def read_gnucash_accounts(request: Request, connection: ReadConnection) -> list[dict]:
-    return list_gnucash_accounts(connection, request.app.state.gnucash_reader)
+    return list_gnucash_accounts(connection, resolve_gnucash_reader(request))
 
 
 @router.get("/mcp", response_model=McpSettingsResponse)

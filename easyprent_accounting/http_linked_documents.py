@@ -9,7 +9,13 @@ from fastapi import APIRouter, Path, Request, Response
 from pydantic import Field
 
 from .activity_log import ActivityLog, describe_action
-from .http_db import ReadConnection, WriteConnection, run_short_write_transaction
+from .http_db import (
+    ReadConnection,
+    WriteConnection,
+    resolve_app_config,
+    resolve_paperless_adapter,
+    run_short_write_transaction,
+)
 from .http_models import HttpModel
 from .linked_documents import DocumentOwner, LinkedDocuments, get_paperless_status
 
@@ -81,13 +87,13 @@ def _refresh_pending_documents(
     resource_type: DocumentOwner, resource_id: int, request: Request,
     connection: ReadConnection, document_id: int | None = None,
 ) -> None:
-    paperless = request.app.state.paperless
+    paperless = resolve_paperless_adapter(request)
     resolutions = LinkedDocuments(connection, paperless).resolve_queued_tasks(
         resource_type, resource_id, document_id
     )
     if resolutions:
         run_short_write_transaction(
-            request.app.state.config.db_path,
+            resolve_app_config(request).db_path,
             lambda writer: LinkedDocuments(writer, paperless).apply_task_resolutions(
                 resource_type, resource_id, resolutions
             ),
@@ -96,14 +102,14 @@ def _refresh_pending_documents(
 
 @router.get("/api/v1/paperless/status", response_model=PaperlessStatusResponse)
 def paperless_status(request: Request, connection: ReadConnection) -> dict:
-    return get_paperless_status(connection, request.app.state.paperless)
+    return get_paperless_status(connection, resolve_paperless_adapter(request))
 
 
 @router.get("/api/v1/{owner_type}/{owner_id}/documents", response_model=DocumentListResponse)
 def list_documents(owner_type: OwnerPlural, owner_id: PositiveId, request: Request, connection: ReadConnection) -> dict:
     resource_type = OWNER_NAMES[owner_type]
     _refresh_pending_documents(resource_type, owner_id, request, connection)
-    return LinkedDocuments(connection, request.app.state.paperless).list(
+    return LinkedDocuments(connection, resolve_paperless_adapter(request)).list(
         resource_type, owner_id, refresh_queued_tasks=False
     )
 
@@ -114,7 +120,7 @@ def add_documents(
     request: Request, connection: ReadConnection,
 ) -> dict:
     resource_type = OWNER_NAMES[owner_type]
-    paperless = request.app.state.paperless
+    paperless = resolve_paperless_adapter(request)
     prepared = LinkedDocuments(connection, paperless).prepare_add(
         resource_type, owner_id, payload.model_dump(exclude_none=True)
     )
@@ -138,7 +144,7 @@ def add_documents(
         return result
 
     return run_short_write_transaction(
-        request.app.state.config.db_path,
+        resolve_app_config(request).db_path,
         _persist_and_log,
     )
 
@@ -148,7 +154,7 @@ def delete_document(
     owner_type: OwnerPlural, owner_id: PositiveId, document_id: PositiveId,
     request: Request, connection: WriteConnection,
 ) -> dict:
-    return LinkedDocuments(connection, request.app.state.paperless).delete(
+    return LinkedDocuments(connection, resolve_paperless_adapter(request)).delete(
         OWNER_NAMES[owner_type], owner_id, document_id
     )
 
@@ -163,7 +169,7 @@ def download_document(
 ) -> Response:
     resource_type = OWNER_NAMES[owner_type]
     _refresh_pending_documents(resource_type, owner_id, request, connection, document_id)
-    document = LinkedDocuments(connection, request.app.state.paperless).download(
+    document = LinkedDocuments(connection, resolve_paperless_adapter(request)).download(
         resource_type, owner_id, document_id, refresh_queued_tasks=False
     )
     filename = quote(document["filename"], safe="")

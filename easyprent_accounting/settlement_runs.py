@@ -52,7 +52,11 @@ def import_gnucash_payments_for_period(
         return {"imported": 0, "existing": 0, "accounts": 0}
 
     active_reader = reader or PiecashGnuCashReader()
-    connection_settings = get_gnucash_connection_settings(connection)
+    connection_settings = (
+        {}
+        if getattr(active_reader, "provides_connection", False)
+        else get_gnucash_connection_settings(connection)
+    )
     payments = active_reader.list_payments(
         connection_settings, set(accounts), start, end
     )
@@ -276,8 +280,14 @@ def refresh_settlement_run_payments(
     }
     if not accounts:
         return {"imported": 0, "existing": 0, "accounts": 0}
-    payments = (reader or PiecashGnuCashReader()).list_payments(
-        get_gnucash_connection_settings(connection),
+    active_reader = reader or PiecashGnuCashReader()
+    connection_settings = (
+        {}
+        if getattr(active_reader, "provides_connection", False)
+        else get_gnucash_connection_settings(connection)
+    )
+    payments = active_reader.list_payments(
+        connection_settings,
         set(accounts),
         date(1900, 1, 1),
         date(2100, 12, 31),

@@ -8,7 +8,7 @@ from urllib.parse import quote
 
 from fastapi import APIRouter, Path, Query, Request, Response
 
-from .http_db import ReadConnection
+from .http_db import ReadConnection, resolve_app_config
 from .settlement_documents import SettlementDocuments
 
 
@@ -58,7 +58,7 @@ def download_period_pdf(
     unit_id: PositiveQueryId | None = None,
 ) -> Response:
     _require_one_target(property_id, unit_id)
-    contents, filename = SettlementDocuments(connection, request.app.state.config).pdf_for_period(
+    contents, filename = SettlementDocuments(connection, resolve_app_config(request)).pdf_for_period(
         property_id, lease_id, period_start.isoformat(), period_end.isoformat(), unit_id
     )
     return _attachment(contents, filename, "application/pdf")
@@ -75,7 +75,7 @@ def download_period_ods(
     unit_id: PositiveQueryId | None = None,
 ) -> Response:
     _require_one_target(property_id, unit_id)
-    contents, filename = SettlementDocuments(connection, request.app.state.config).ods_for_period(
+    contents, filename = SettlementDocuments(connection, resolve_app_config(request)).ods_for_period(
         property_id, lease_id, period_start.isoformat(), period_end.isoformat(), unit_id
     )
     return _attachment(contents, filename, "application/vnd.oasis.opendocument.spreadsheet")
@@ -92,7 +92,7 @@ def download_run_pdf(
     request: Request,
     connection: ReadConnection,
 ) -> Response:
-    contents, filename = SettlementDocuments(connection, request.app.state.config).pdf_for_run(
+    contents, filename = SettlementDocuments(connection, resolve_app_config(request)).pdf_for_run(
         settlement_id, lease_id
     )
     return _attachment(contents, filename, "application/pdf")
@@ -109,7 +109,7 @@ def download_run_ods(
     request: Request,
     connection: ReadConnection,
 ) -> Response:
-    contents, filename = SettlementDocuments(connection, request.app.state.config).ods_for_run(
+    contents, filename = SettlementDocuments(connection, resolve_app_config(request)).ods_for_run(
         settlement_id, lease_id
     )
     return _attachment(contents, filename, "application/vnd.oasis.opendocument.spreadsheet")

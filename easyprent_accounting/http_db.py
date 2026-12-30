@@ -5,12 +5,37 @@ from __future__ import annotations
 from collections.abc import Callable, Iterator
 from pathlib import Path
 import sqlite3
-from typing import Annotated, TypeVar
+from typing import TYPE_CHECKING, Annotated, TypeVar
 
 from fastapi import Depends, Request
 
 from .activity_log import ActivityLog, describe_action
 from .db import get_connection
+
+if TYPE_CHECKING:
+    from .config import AppConfig
+    from .integrations.gnucash import GnuCashReader
+    from .integrations.paperless import PaperlessAdapter
+
+
+def resolve_app_config(request: Request) -> AppConfig:
+    override = getattr(request.state, "easyprent_config", None)
+    if override is not None:
+        return override
+    return request.app.state.config
+
+
+def resolve_gnucash_reader(request: Request) -> GnuCashReader | None:
+    if hasattr(request.state, "easyprent_gnucash_reader"):
+        return request.state.easyprent_gnucash_reader
+    return getattr(request.app.state, "gnucash_reader", None)
+
+
+def resolve_paperless_adapter(request: Request) -> PaperlessAdapter:
+    override = getattr(request.state, "easyprent_paperless", None)
+    if override is not None:
+        return override
+    return request.app.state.paperless
 
 
 _PATH_ENTITY_ID_KEYS = (
@@ -65,7 +90,7 @@ def get_read_connection(request: Request) -> Iterator[sqlite3.Connection]:
     request, but SQLite's thread ownership check must therefore be disabled.
     """
 
-    connection = get_connection(request.app.state.config.db_path, check_same_thread=False)
+    connection = get_connection(resolve_app_config(request).db_path, check_same_thread=False)
     try:
         yield connection
     finally:
