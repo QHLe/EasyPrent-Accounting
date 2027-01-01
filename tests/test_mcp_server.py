@@ -10,20 +10,29 @@ from decimal import Decimal
 from io import StringIO
 import json
 import os
+from pathlib import Path
 import sys
+import types
 import unittest
 from unittest import mock
 
 from fastapi.testclient import TestClient
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 
 from easyprent_accounting import cli
 from easyprent_accounting.asgi import create_asgi_app
 from easyprent_accounting.config import AppConfig, SenderAddress
 from easyprent_accounting.integrations.gnucash import GnuCashAccount, GnuCashPayment
-from easyprent_accounting.mcp_server import create_mcp_server, run_mcp_server
+from easyprent_accounting.mcp_server import (
+    create_mcp_server,
+    register_mcp_tools,
+    run_mcp_server,
+)
 from easyprent_accounting.settings import update_gnucash_settings, update_paperless_settings
+from easyprent_accounting.suite_module import create_module
 from tests.support import temporary_database, temporary_legacy_database
 
 
@@ -95,11 +104,13 @@ class McpServerDomainToolsTests(unittest.TestCase):
 
     def _call_tool(self, name: str, arguments: dict | None = None) -> dict:
         result = asyncio.run(self.mcp.call_tool(name, arguments or {}))
-        if isinstance(result, tuple):
-            _blocks, structured = result
-            return structured
-        self.assertTrue(result, f"Empty tool response for {name}")
-        return json.loads(result[0].text)
+        self.assertFalse(getattr(result, "is_error", False), f"Tool {name} returned error: {result}")
+        structured = getattr(result, "structured_content", None)
+        if structured is not None:
+            return dict(structured)
+        content = getattr(result, "content", [])
+        self.assertTrue(content, f"Empty tool response for {name}")
+        return json.loads(content[0].text)
 
     def test_exposes_only_non_destructive_tools(self) -> None:
         tools = asyncio.run(self.mcp.list_tools())
@@ -132,7 +143,7 @@ class McpServerDomainToolsTests(unittest.TestCase):
             )
             self.assertIsNotNone(tool.annotations, f"Missing annotations on {tool.name}")
             assert tool.annotations is not None
-            self.assertFalse(tool.annotations.destructiveHint, f"{tool.name} marked destructive")
+            self.assertFalse(tool.annotations.destructive_hint, f"{tool.name} marked destructive")
 
     def test_read_tools_and_resources_on_seeded_database(self) -> None:
         summary = self._call_tool("get_dashboard_summary")
@@ -179,7 +190,7 @@ class McpServerDomainToolsTests(unittest.TestCase):
         self.assertIn("easyprent://depreciation/assets", uris)
         self.assertIn("easyprent://activity-log", uris)
 
-        resource_contents = asyncio.run(self.mcp.read_resource("easyprent://dashboard/summary"))
+        resource_contents = list(asyncio.run(self.mcp.read_resource("easyprent://dashboard/summary")))
         parsed_resource = json.loads(resource_contents[0].content)
         self.assertEqual(parsed_resource["summary"], summary["summary"])
 
@@ -478,6 +489,192 @@ class McpServerDomainToolsTests(unittest.TestCase):
         self.assertEqual(last2_str["returned_count"], 2)
         self.assertEqual(last2_str["limit"], -2)
 
+    def test_domain_and_validation_errors_surface_as_tool_errors(self) -> None:
+        with self.assertRaises(ToolError) as ctx:
+            asyncio.run(
+                self.mcp.call_tool(
+                    "calculate_settlement",
+                    {
+                        "period_start": "2026-01-01",
+                        "period_end": "2026-12-31",
+                    },
+                )
+            )
+        self.assertIn("exactly one property or standalone unit", str(ctx.exception))
+
+    def test_register_mcp_tools_supports_external_server_prefix_and_optional_resources(self) -> None:
+        shared_server = MCPServer(name="suite-host")
+        register_mcp_tools(
+            shared_server,
+            self.config,
+            gnucash_reader=_FakeGnuCashReader(),
+            paperless=_FakePaperlessAdapter(),
+            include_resources=False,
+            tool_name_prefix="realestate_",
+        )
+
+        tools = asyncio.run(shared_server.list_tools())
+        names = {tool.name for tool in tools}
+        self.assertIn("realestate_get_dashboard_summary", names)
+        self.assertIn("realestate_list_assets", names)
+        self.assertNotIn("get_dashboard_summary", names)
+        self.assertEqual(asyncio.run(shared_server.list_resources()), [])
+
+        result = asyncio.run(shared_server.call_tool("realestate_get_dashboard_summary", {}))
+        self.assertFalse(result.is_error)
+        self.assertGreaterEqual(result.structured_content["summary"]["properties"], 1)
+
+    def test_real_estate_suite_module_registers_mcp_tools_with_suite_context_ports(self) -> None:
+        class _FakeModuleManifest:
+            def __init__(self, *, module_id: str, title: str, version: str, capabilities: tuple[str, ...]) -> None:
+                self.module_id = module_id
+                self.title = title
+                self.version = version
+                self.capabilities = capabilities
+
+        class _FakeLedgerError(Exception):
+            pass
+
+        class _FakeArchiveIntegrationError(Exception):
+            pass
+
+        fake_suite_core = types.ModuleType("suite_core")
+        fake_suite_core.ModuleManifest = _FakeModuleManifest
+        fake_suite_core.LedgerError = _FakeLedgerError
+        fake_suite_core.ArchiveIntegrationError = _FakeArchiveIntegrationError
+
+        class _FakeLedgerPort:
+            def list_accounts(self, ledger_id: str) -> list[object]:
+                return []
+
+            def search_entries(
+                self,
+                ledger_id: str,
+                *,
+                account_id: str,
+                start_date: date,
+                end_date: date,
+            ) -> list[object]:
+                posting = types.SimpleNamespace(account_id=account_id, amount=Decimal("-90.00"))
+                return [
+                    types.SimpleNamespace(
+                        entry_id="suite-tx-1",
+                        entry_date=date(2025, 2, 1),
+                        description="Suite Ledger Advance",
+                        postings=(posting,),
+                    )
+                ]
+
+        class _FakeArchivePort:
+            def is_enabled(self) -> bool:
+                return True
+
+            def upload_document(self, *, filename: str, content: bytes, content_type: str) -> object:
+                return types.SimpleNamespace(document_id="9001", task_id=None)
+
+        data_dir = self.database.path.parent / "suite_data"
+
+        class _FakeSuiteContext:
+            def __init__(self) -> None:
+                self.data_dir = data_dir
+                self.config = types.SimpleNamespace(
+                    ledgers={"main": object()},
+                    archive=types.SimpleNamespace(base_url="https://archive.suite.test"),
+                )
+                self.ledger = _FakeLedgerPort()
+                self.archive = _FakeArchivePort()
+                self.core_store = None
+
+            def module_db_path(self, module_id: str) -> Path:
+                return self.data_dir / "db" / f"{module_id}.sqlite3"
+
+        with mock.patch.dict(sys.modules, {"suite_core": fake_suite_core}):
+            module = create_module()
+            self.assertEqual(module.manifest.module_id, "realestate")
+
+            host_mcp = MCPServer(name="management-suite")
+            module.register_mcp_tools(host_mcp, _FakeSuiteContext(), tool_name_prefix="realestate_")
+
+            def call(tool_name: str, args: dict | None = None) -> dict:
+                res = asyncio.run(host_mcp.call_tool(f"realestate_{tool_name}", args or {}))
+                self.assertFalse(res.is_error, f"{tool_name} failed: {res}")
+                return dict(res.structured_content)
+
+            org = call("create_organization", {"name": "Suite Org", "organization_type": "private"})
+            prop = call(
+                "create_property",
+                {
+                    "organization_id": org["id"],
+                    "name": "Suite Haus",
+                    "street": "Hauptstr. 1",
+                    "city": "Berlin",
+                    "postal_code": "10115",
+                },
+            )
+            building = call(
+                "create_building",
+                {
+                    "property_id": prop["id"],
+                    "name": "Haus 1",
+                    "street": "Hauptstr. 1",
+                    "city": "Berlin",
+                    "postal_code": "10115",
+                },
+            )
+            unit = call(
+                "create_unit",
+                {
+                    "building_id": building["id"],
+                    "label": "WE 1",
+                    "area_sqm": "50",
+                    "mea_percent": "100",
+                    "room_count": 2,
+                },
+            )
+            tenant = call("create_tenant", {"full_name": "Max Suite"})
+            call(
+                "create_lease",
+                {
+                    "tenant_id": tenant["id"],
+                    "unit_id": unit["id"],
+                    "rent_cold": "600",
+                    "additional_charges_advance": "90",
+                    "occupant_count": 1,
+                    "start_date": "2025-01-01",
+                    "gnucash_nk_account_guid": "Assets:Bank:NK-Max",
+                },
+            )
+
+            refreshed = call(
+                "refresh_settlement_payments",
+                {
+                    "property_id": prop["id"],
+                    "period_start": "2025-01-01",
+                    "period_end": "2025-12-31",
+                },
+            )
+            self.assertEqual(refreshed["import"]["imported"], 1)
+
+            uploaded = call(
+                "add_linked_documents",
+                {
+                    "owner_type": "tenant",
+                    "owner_id": tenant["id"],
+                    "documents": [
+                        {
+                            "filename": "vertrag.txt",
+                            "content_type": "text/plain",
+                            "content_base64": base64.b64encode(b"Mietvertrag").decode("ascii"),
+                        }
+                    ],
+                },
+            )
+            self.assertEqual(uploaded["documents"][0]["paperless_document_id"], "9001")
+            self.assertEqual(
+                uploaded["documents"][0]["paperless_reference_url"],
+                "https://archive.suite.test/documents/9001/details/",
+            )
+
 
 class McpHttpAndCliIntegrationTests(unittest.TestCase):
     def test_streamable_http_endpoint_in_fastapi_handles_json_mcp_session_without_sse(self) -> None:
@@ -536,6 +733,31 @@ class McpHttpAndCliIntegrationTests(unittest.TestCase):
             self.assertFalse(call_payload["result"].get("isError", False))
             structured = call_payload["result"]["structuredContent"]
             self.assertGreaterEqual(structured["summary"]["properties"], 1)
+
+            # Validation/domain errors surface with their real message over HTTP (not masked).
+            err_resp = client.post(
+                "/mcp",
+                headers=session_headers,
+                json={
+                    "jsonrpc": "2.0",
+                    "id": 3,
+                    "method": "tools/call",
+                    "params": {
+                        "name": "calculate_settlement",
+                        "arguments": {
+                            "period_start": "2026-01-01",
+                            "period_end": "2026-12-31",
+                        },
+                    },
+                },
+            )
+            self.assertEqual(err_resp.status_code, 200)
+            err_payload = err_resp.json()
+            self.assertTrue(err_payload["result"].get("isError", False))
+            self.assertIn(
+                "exactly one property or standalone unit",
+                err_payload["result"]["content"][0]["text"],
+            )
 
             # SSE GET streams are explicitly disabled on /mcp.
             sse_get = client.get(
@@ -666,16 +888,16 @@ class McpHttpAndCliIntegrationTests(unittest.TestCase):
             async with stdio_client(params) as (read, write):
                 async with ClientSession(read, write) as session:
                     init = await session.initialize()
-                    self.assertEqual(init.serverInfo.name, "easyprent-accounting")
+                    self.assertEqual(init.server_info.name, "easyprent-accounting")
 
                     tools = await session.list_tools()
                     self.assertIn("get_dashboard_summary", {tool.name for tool in tools.tools})
 
                     result = await session.call_tool("get_dashboard_summary", {})
-                    self.assertFalse(result.isError)
-                    self.assertIsNotNone(result.structuredContent)
-                    assert result.structuredContent is not None
-                    self.assertGreaterEqual(result.structuredContent["summary"]["properties"], 1)
+                    self.assertFalse(result.is_error)
+                    self.assertIsNotNone(result.structured_content)
+                    assert result.structured_content is not None
+                    self.assertGreaterEqual(result.structured_content["summary"]["properties"], 1)
 
         asyncio.run(asyncio.wait_for(exercise_stdio(), timeout=10))
 
