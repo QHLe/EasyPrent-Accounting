@@ -14,7 +14,7 @@ from fastapi.routing import APIRoute
 from pydantic import BaseModel, ConfigDict, Field
 
 from easyprent_accounting.asset_registry import AssetRegistry
-from easyprent_accounting.config import load_config
+from easyprent_accounting.config import AppConfig, load_config
 from easyprent_accounting.cost_bookings import CostBookings
 from easyprent_accounting.db import get_connection
 from easyprent_accounting.domain import DomainError
@@ -37,10 +37,12 @@ from easyprent_accounting.integrations.gnucash import (
     GnuCashPayment,
 )
 from easyprent_accounting.integrations.paperless import paperless_document_url
+from easyprent_accounting.mcp_server import register_mcp_tools
 from easyprent_accounting.runtime_schema import prepare_database
 from easyprent_accounting.tenancy import Tenancy
 
 if TYPE_CHECKING:
+    from mcp.server.mcpserver import MCPServer
     from suite_core import ArchivePort, LedgerPort, ModuleManifest, SuiteContext
 
 
@@ -287,12 +289,18 @@ class RealEstateSuiteModule:
         prepare_database(db_path)
         yield
 
-    def create_router(self, ctx: SuiteContext) -> APIRouter:
+    def _build_runtime_bindings(
+        self, ctx: SuiteContext
+    ) -> tuple[AppConfig, SuiteLedgerReader, SuiteArchiveAdapter]:
         db_path = ctx.module_db_path("realestate")
         db_path.parent.mkdir(parents=True, exist_ok=True)
         prepare_database(db_path)
 
-        default_ledger = next(iter(ctx.config.ledgers), "main") if ctx.config and ctx.config.ledgers else "main"
+        default_ledger = (
+            next(iter(ctx.config.ledgers), "main")
+            if ctx.config and ctx.config.ledgers
+            else "main"
+        )
         ledger_reader = SuiteLedgerReader(ctx.ledger, default_ledger_id=default_ledger)
         archive_base_url = (
             str(ctx.config.archive.base_url or "")
@@ -301,6 +309,35 @@ class RealEstateSuiteModule:
         )
         paperless_adapter = SuiteArchiveAdapter(ctx.archive, base_url=archive_base_url)
         ep_config = replace(load_config({}), db_path=db_path)
+        return ep_config, ledger_reader, paperless_adapter
+
+    def register_mcp_tools(
+        self,
+        mcp: MCPServer,
+        ctx: SuiteContext,
+        *,
+        include_resources: bool = True,
+        tool_name_prefix: str = "",
+    ) -> None:
+        """Register EasyPrent domain MCP tools on a shared Suite Host ``MCPServer``.
+
+        Resolves the isolated ``realestate`` SQLite database from ``ctx`` and injects
+        ``SuiteLedgerReader`` (``LedgerPort``) and ``SuiteArchiveAdapter``
+        (``ArchivePort``) into ``easyprent_accounting.mcp_server.register_mcp_tools``.
+        """
+        ep_config, ledger_reader, paperless_adapter = self._build_runtime_bindings(ctx)
+        register_mcp_tools(
+            mcp,
+            ep_config,
+            gnucash_reader=ledger_reader,
+            paperless=paperless_adapter,
+            include_resources=include_resources,
+            tool_name_prefix=tool_name_prefix,
+        )
+
+    def create_router(self, ctx: SuiteContext) -> APIRouter:
+        ep_config, ledger_reader, paperless_adapter = self._build_runtime_bindings(ctx)
+        db_path = ep_config.db_path
 
         async def _bind_request_state(request: Request) -> None:
             request.state.easyprent_config = ep_config

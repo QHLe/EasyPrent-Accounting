@@ -1,8 +1,14 @@
 """MCP server exposing EasyPrent Accounting domain queries and safe write operations.
 
 Supports both local stdio transport (``easyprent-accounting mcp``) and Streamable
-HTTP mounted at ``/mcp`` inside the FastAPI ASGI application. Destructive
-operations (delete, archive, restore, backup import) are intentionally excluded.
+HTTP mounted at ``/mcp`` inside the FastAPI ASGI application via ``mcp>=2``
+(``MCPServer``). Destructive delete operations (``delete_*``) and backup import
+are intentionally excluded.
+
+For Management Suite integration, ``register_mcp_tools`` (and
+``RealEstateSuiteModule.register_mcp_tools``) registers all EasyPrent domain
+tools on a shared Suite Host ``MCPServer`` bound to ``SuiteContext``
+(``LedgerPort`` and ``ArchivePort``).
 """
 
 from __future__ import annotations
@@ -11,6 +17,7 @@ import argparse
 from collections.abc import Callable
 from datetime import date, datetime
 from decimal import Decimal
+import functools
 import inspect
 import json
 import logging
@@ -21,7 +28,8 @@ import sqlite3
 import sys
 from typing import Any, Literal, TypeVar
 
-from mcp.server.fastmcp import FastMCP
+from mcp.server.mcpserver import MCPServer
+from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from starlette.applications import Starlette
 from starlette.datastructures import Headers
@@ -73,22 +81,22 @@ DecimalInput = str | int | float
 logger = logging.getLogger(__name__)
 
 _READ_ONLY = ToolAnnotations(
-    readOnlyHint=True,
-    destructiveHint=False,
-    idempotentHint=True,
-    openWorldHint=False,
+    read_only_hint=True,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
 )
 _CREATE = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=False,
-    idempotentHint=False,
-    openWorldHint=False,
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=False,
+    open_world_hint=False,
 )
 _UPDATE = ToolAnnotations(
-    readOnlyHint=False,
-    destructiveHint=False,
-    idempotentHint=True,
-    openWorldHint=False,
+    read_only_hint=False,
+    destructive_hint=False,
+    idempotent_hint=True,
+    open_world_hint=False,
 )
 
 SERVER_INSTRUCTIONS = """\
@@ -173,18 +181,53 @@ def _infer_entity_id(result: Any) -> Any:
     return None
 
 
-def create_mcp_server(
+def register_mcp_tools(
+    mcp: MCPServer,
     config: AppConfig,
     *,
     gnucash_reader: GnuCashReader | None = None,
     paperless: PaperlessAdapter | None = None,
-    host: str = "0.0.0.0",
-    port: int = DEFAULT_MCP_PORT,
-    streamable_http_path: str = DEFAULT_STREAMABLE_HTTP_PATH,
-) -> FastMCP:
-    """Create a configured FastMCP server bound to a specific AppConfig."""
+    include_resources: bool = True,
+    tool_name_prefix: str = "",
+) -> None:
+    """Register all EasyPrent Accounting domain MCP tools and optional resources on an MCPServer.
+
+    Reusable by both ``create_mcp_server`` (standalone) and
+    ``RealEstateSuiteModule.register_mcp_tools`` (Management Suite Host unified
+    ``/mcp`` server using ``SuiteContext``'s ``LedgerPort`` and ``ArchivePort``).
+
+    Args:
+        mcp: Target ``mcp.server.mcpserver.MCPServer`` instance.
+        config: ``AppConfig`` identifying the EasyPrent SQLite database.
+        gnucash_reader: Optional ``GnuCashReader`` (e.g. ``SuiteLedgerReader``).
+        paperless: Optional ``PaperlessAdapter`` (e.g. ``SuiteArchiveAdapter``).
+        include_resources: When True, also register the read-only ``easyprent://*`` JSON resources.
+        tool_name_prefix: Optional prefix prepended to registered tool names to avoid
+            collisions when multiple Suite modules share a single ``MCPServer``.
+    """
 
     paperless_adapter = paperless or UrllibPaperlessAdapter()
+
+    def register_tool(
+        *,
+        annotations: ToolAnnotations,
+        description: str,
+    ) -> Callable[[Callable[..., Any]], Callable[..., Any]]:
+        def decorator(fn: Callable[..., Any]) -> Callable[..., Any]:
+            @functools.wraps(fn)
+            def wrapped(*args: Any, **kwargs: Any) -> Any:
+                try:
+                    return fn(*args, **kwargs)
+                except ValueError as exc:
+                    raise ToolError(str(exc)) from exc
+
+            return mcp.tool(
+                name=f"{tool_name_prefix}{fn.__name__}" if tool_name_prefix else None,
+                annotations=annotations,
+                description=description,
+            )(wrapped)
+
+        return decorator
 
     def run_read(operation: Callable[[sqlite3.Connection], _Result]) -> _Result:
         connection = get_connection(config.db_path, check_same_thread=False)
@@ -230,27 +273,18 @@ def create_mcp_server(
         finally:
             connection.close()
 
-    mcp = FastMCP(
-        name="easyprent-accounting",
-        instructions=SERVER_INSTRUCTIONS,
-        host=host,
-        port=port,
-        streamable_http_path=streamable_http_path,
-        json_response=True,
-    )
-
     # ------------------------------------------------------------------
     # Dashboard & Settings (Read-only)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="Get aggregate counts across all EasyPrent entities and organization user roles.",
     )
     def get_dashboard_summary() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: Dashboard(conn).summary()))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description=(
             "Get the timestamped database action history/log (database write actions only). "
@@ -260,14 +294,14 @@ def create_mcp_server(
     def get_activity_log(limit: int | str | None = None) -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: ActivityLog(conn).list_entries(limit)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="Read non-secret application settings (sender address and UI preferences).",
     )
     def get_application_settings() -> dict[str, Any]:
         return _to_jsonable(run_read(read_application_settings))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update non-secret application settings (sender name/address and show_delete_actions).",
     )
@@ -291,14 +325,14 @@ def create_mcp_server(
     # Asset Registry (Anlagen, Gebäude, Wohnungen, Zimmer)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all organizations, properties (Anlagen), buildings (Gebäude), units (Wohnungen), and rooms (Zimmer).",
     )
     def list_assets() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: AssetRegistry(conn).list_assets()))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create an organization ('private' or 'property_management').",
     )
@@ -309,7 +343,7 @@ def create_mcp_server(
         payload = {"name": name, "organization_type": organization_type}
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_organization(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create a property (Anlage) within an organization.",
     )
@@ -330,7 +364,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_property(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing property (Anlage).",
     )
@@ -355,7 +389,7 @@ def create_mcp_server(
             run_write(lambda conn: AssetRegistry(conn).update_property(property_id, payload))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create a building (Gebäude), optionally linked to a property.",
     )
@@ -379,7 +413,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_building(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing building (Gebäude).",
     )
@@ -407,7 +441,7 @@ def create_mcp_server(
             run_write(lambda conn: AssetRegistry(conn).update_building(building_id, payload))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create a rental unit (Wohnung). mea_percent is the Miteigentumsanteil percentage (0-100). "
@@ -442,7 +476,7 @@ def create_mcp_server(
         )
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_unit(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description=(
             "Update an existing rental unit (Wohnung). mea_percent is the Miteigentumsanteil percentage (0-100). "
@@ -481,7 +515,7 @@ def create_mcp_server(
             run_write(lambda conn: AssetRegistry(conn).update_unit(unit_id, payload))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create a room (Zimmer) inside a rental unit.",
     )
@@ -504,7 +538,7 @@ def create_mcp_server(
         )
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).create_room(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing room (Zimmer).",
     )
@@ -531,7 +565,7 @@ def create_mcp_server(
             run_write(lambda conn: AssetRegistry(conn).update_room(room_id, payload))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive a property (Anlage). Reversible via restore_property.",
     )
@@ -539,7 +573,7 @@ def create_mcp_server(
         _require_positive_id(property_id, "property_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_property(property_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived property (Anlage).",
     )
@@ -547,7 +581,7 @@ def create_mcp_server(
         _require_positive_id(property_id, "property_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_property(property_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive a building (Gebäude). Reversible via restore_building.",
     )
@@ -555,7 +589,7 @@ def create_mcp_server(
         _require_positive_id(building_id, "building_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_building(building_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived building (Gebäude).",
     )
@@ -563,7 +597,7 @@ def create_mcp_server(
         _require_positive_id(building_id, "building_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_building(building_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive a rental unit (Wohnung). Reversible via restore_unit.",
     )
@@ -571,7 +605,7 @@ def create_mcp_server(
         _require_positive_id(unit_id, "unit_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_unit(unit_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived rental unit (Wohnung).",
     )
@@ -579,7 +613,7 @@ def create_mcp_server(
         _require_positive_id(unit_id, "unit_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).restore_unit(unit_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive a room (Zimmer). Reversible via restore_room.",
     )
@@ -587,7 +621,7 @@ def create_mcp_server(
         _require_positive_id(room_id, "room_id")
         return _to_jsonable(run_write(lambda conn: AssetRegistry(conn).archive_room(room_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived room (Zimmer).",
     )
@@ -599,14 +633,14 @@ def create_mcp_server(
     # Tenancy (Mieter und Mietverträge)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all tenants (Mieter) and leases (Mietverträge).",
     )
     def list_tenancy() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: Tenancy(conn).list_tenancy()))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create a tenant (Mieter) with optional contact details and alternate billing address.",
     )
@@ -628,7 +662,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: Tenancy(conn).create_tenant(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing tenant (Mieter).",
     )
@@ -652,7 +686,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: Tenancy(conn).update_tenant(tenant_id, payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create a lease (Mietvertrag) for a unit or room. Monetary fields are decimal strings "
@@ -694,7 +728,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: Tenancy(conn).create_lease(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing lease (Mietvertrag).",
     )
@@ -739,14 +773,14 @@ def create_mcp_server(
     # Metering (Zähler und Messwerte)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all meters (Zähler) and recorded meter readings (Zählerstände).",
     )
     def list_metering() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: Metering(conn).list_meters()))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="Calculate interpolated meter consumption for a date range (YYYY-MM-DD, inclusive).",
     )
@@ -768,7 +802,7 @@ def create_mcp_server(
             "quantity": None if quantity is None else str(quantity),
         }
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Create a meter (Zähler) attached to a property, building, unit, or room.",
     )
@@ -793,7 +827,7 @@ def create_mcp_server(
         )
         return _to_jsonable(run_write(lambda conn: Metering(conn).create_meter(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing meter (Zähler).",
     )
@@ -822,7 +856,7 @@ def create_mcp_server(
             run_write(lambda conn: Metering(conn).update_meter(meter_id, payload))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description="Record a meter reading (Zählerstand) for a meter on an ISO date (YYYY-MM-DD).",
     )
@@ -839,7 +873,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: Metering(conn).create_reading(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive a meter (Zähler). Reversible via restore_meter.",
     )
@@ -847,7 +881,7 @@ def create_mcp_server(
         _require_positive_id(meter_id, "meter_id")
         return _to_jsonable(run_write(lambda conn: Metering(conn).archive_meter(meter_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived meter (Zähler).",
     )
@@ -859,14 +893,14 @@ def create_mcp_server(
     # Expenses (NK-Kostenpositionen)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all NK expense positions (NK-Kostenpositionen) and expense categories.",
     )
     def list_expenses() -> dict[str, Any]:
         return _to_jsonable(run_read(lambda conn: Expenses(conn).list_expenses()))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description=(
             "Calculate monthly and yearly NK expense development for a calendar year, "
@@ -888,7 +922,7 @@ def create_mcp_server(
             run_read(lambda conn: Expenses(conn).development_for_year(year, object_type, object_id))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create an NK expense position (NK-Kostenposition) for Nebenkostenabrechnung. "
@@ -940,7 +974,7 @@ def create_mcp_server(
         )
         return _to_jsonable(run_write(lambda conn: Expenses(conn).create(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing NK expense position (NK-Kostenposition).",
     )
@@ -991,7 +1025,7 @@ def create_mcp_server(
         )
         return _to_jsonable(run_write(lambda conn: Expenses(conn).update(expense_id, payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Archive an NK expense position (NK-Kostenposition). Reversible via restore_expense.",
     )
@@ -999,7 +1033,7 @@ def create_mcp_server(
         _require_positive_id(expense_id, "expense_id")
         return _to_jsonable(run_write(lambda conn: Expenses(conn).archive(expense_id)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Restore an archived NK expense position (NK-Kostenposition).",
     )
@@ -1011,7 +1045,7 @@ def create_mcp_server(
     # Cost Bookings & Yearly Costs (Kostenbuchungen & Jahreskosten)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all recorded actual cost bookings (Kostenbuchungen).",
     )
@@ -1019,7 +1053,7 @@ def create_mcp_server(
         bookings = run_read(lambda conn: CostBookings(conn).list_bookings())
         return {"cost_bookings": _to_jsonable(bookings)}
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description=(
             "Get annual costs (Jahreskosten) by booking year for an object and its child objects, "
@@ -1038,7 +1072,7 @@ def create_mcp_server(
             run_read(lambda conn: CostBookings(conn).for_year(year, object_type, object_id))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create a cost booking (Kostenbuchung) for an actual invoice. Set is_recoverable=true "
@@ -1068,7 +1102,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: CostBookings(conn).create(payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Update an existing cost booking (Kostenbuchung).",
     )
@@ -1097,7 +1131,7 @@ def create_mcp_server(
         }
         return _to_jsonable(run_write(lambda conn: CostBookings(conn).update(booking_id, payload)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Set the missing booking_date (YYYY-MM-DD) on an existing one-time NK invoice.",
     )
@@ -1112,7 +1146,7 @@ def create_mcp_server(
     # Depreciation (Abschreibungen / AfA)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List all linear depreciation assets (Abschreibungsobjekte).",
     )
@@ -1120,7 +1154,7 @@ def create_mcp_server(
         assets = run_read(lambda conn: Depreciation(conn).list_assets())
         return {"depreciation_assets": _to_jsonable(assets)}
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="Calculate the linear monthly-accurate depreciation (AfA) schedule for a calendar year.",
     )
@@ -1128,7 +1162,7 @@ def create_mcp_server(
         _require_positive_id(year, "year")
         return _to_jsonable(run_read(lambda conn: Depreciation(conn).schedule_for_year(year)))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create a linear depreciation asset (Abschreibungsobjekt). Identify the target either "
@@ -1169,7 +1203,7 @@ def create_mcp_server(
     # Settlements (Nebenkostenabrechnung & Zahlungszuordnung)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description=(
             "Calculate the utility settlement (Nebenkostenabrechnung) for period_start..period_end "
@@ -1194,7 +1228,7 @@ def create_mcp_server(
             run_read(lambda conn: Settlements(conn).for_period(property_id, start_iso, end_iso, unit_id))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description=(
             "Find an existing settlement run ID for a calendar year and exactly one target "
@@ -1217,7 +1251,7 @@ def create_mcp_server(
         run_id = run_read(lambda conn: find_settlement_run_id(conn, property_id, unit_id, year))
         return {"id": run_id}
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="Get the full overview of a settlement run including lease shares and payment assignments.",
     )
@@ -1228,7 +1262,7 @@ def create_mcp_server(
             run_read(lambda conn: read_settlement_run_overview(conn, settlement_id))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Create or open a settlement run (Abrechnungslauf) for a calendar year and exactly one "
@@ -1252,7 +1286,7 @@ def create_mcp_server(
         run, created = run_write(lambda conn: create_or_open_settlement_run(conn, payload))
         return _to_jsonable({**run, "created": created})
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description=(
             "Import GnuCash advance payments for period_start..period_end (YYYY-MM-DD) and recalculate "
@@ -1283,7 +1317,7 @@ def create_mcp_server(
 
         return _to_jsonable(run_write(_refresh))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Import/refresh GnuCash advance payments for a settlement run and return its updated overview.",
     )
@@ -1300,7 +1334,7 @@ def create_mcp_server(
 
         return _to_jsonable(run_write(_refresh))
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Mark all open GnuCash advance payments in a settlement run as considered.",
     )
@@ -1311,7 +1345,7 @@ def create_mcp_server(
             run_write(lambda conn: run_consider_all_settlement_payments(conn, settlement_id))
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Mark a single GnuCash payment (split_guid) as considered in a settlement run.",
     )
@@ -1326,7 +1360,7 @@ def create_mcp_server(
             )
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_UPDATE,
         description="Unassign a GnuCash payment (split_guid) from a settlement run (reversible).",
     )
@@ -1345,7 +1379,7 @@ def create_mcp_server(
     # Linked Documents (Verknüpfte Dokumente)
     # ------------------------------------------------------------------
 
-    @mcp.tool(
+    @register_tool(
         annotations=_READ_ONLY,
         description="List metadata of documents linked to an expense, tenant, or lease.",
     )
@@ -1359,7 +1393,7 @@ def create_mcp_server(
             )
         )
 
-    @mcp.tool(
+    @register_tool(
         annotations=_CREATE,
         description=(
             "Attach one or more documents to an expense, tenant, or lease. Each item in documents "
@@ -1391,6 +1425,9 @@ def create_mcp_server(
     # ------------------------------------------------------------------
     # MCP Resources (Read-only JSON snapshots)
     # ------------------------------------------------------------------
+
+    if not include_resources:
+        return
 
     @mcp.resource(
         "easyprent://dashboard/summary",
@@ -1476,6 +1513,25 @@ def create_mcp_server(
             indent=2,
         )
 
+
+def create_mcp_server(
+    config: AppConfig,
+    *,
+    gnucash_reader: GnuCashReader | None = None,
+    paperless: PaperlessAdapter | None = None,
+) -> MCPServer:
+    """Create a configured MCPServer bound to a specific AppConfig."""
+    mcp = MCPServer(
+        name="easyprent-accounting",
+        instructions=SERVER_INSTRUCTIONS,
+    )
+    register_mcp_tools(
+        mcp,
+        config,
+        gnucash_reader=gnucash_reader,
+        paperless=paperless,
+        include_resources=True,
+    )
     return mcp
 
 
@@ -1570,9 +1626,19 @@ def _extract_api_key(headers: Headers) -> str | None:
     return api_key or None
 
 
-def create_mcp_http_routes(mcp: FastMCP, config: AppConfig) -> list[BaseRoute]:
+def create_mcp_http_routes(
+    mcp: MCPServer,
+    config: AppConfig,
+    *,
+    host: str = "0.0.0.0",
+    streamable_http_path: str = DEFAULT_STREAMABLE_HTTP_PATH,
+) -> list[BaseRoute]:
     """Build JSON-only Streamable HTTP routes with live database-backed API key enforcement."""
-    mcp_http_app = mcp.streamable_http_app()
+    mcp_http_app = mcp.streamable_http_app(
+        streamable_http_path=streamable_http_path,
+        json_response=True,
+        host=host,
+    )
     wrapped: list[BaseRoute] = []
     for route in mcp_http_app.routes:
         if isinstance(route, Route):
@@ -1603,10 +1669,10 @@ def run_mcp_server(
         print(f"MCP-Serverstart fehlgeschlagen: {error}", file=sys.stderr)
         return 1
 
-    mcp = create_mcp_server(config, host=host, port=port)
+    mcp = create_mcp_server(config)
     if transport == "streamable-http":
         http_app = Starlette(
-            routes=create_mcp_http_routes(mcp, config),
+            routes=create_mcp_http_routes(mcp, config, host=host),
             lifespan=lambda _: mcp.session_manager.run(),
         )
         uvicorn.run(http_app, host=host, port=port)

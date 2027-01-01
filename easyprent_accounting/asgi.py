@@ -56,10 +56,13 @@ def create_asgi_app(
         config,
         gnucash_reader=gnucash_reader,
         paperless=paperless_adapter,
+    )
+    mcp_http_routes = create_mcp_http_routes(
+        mcp_server,
+        config,
         host="0.0.0.0",
         streamable_http_path=DEFAULT_STREAMABLE_HTTP_PATH,
     )
-    mcp_http_routes = create_mcp_http_routes(mcp_server, config)
 
     @asynccontextmanager
     async def lifespan(_: FastAPI) -> AsyncIterator[None]:

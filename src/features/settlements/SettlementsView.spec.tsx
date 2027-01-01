@@ -45,11 +45,13 @@ describe('settlement form errors', () => {
     findRun.mockClear();
   });
 
+  const nextYear = new Date().getFullYear() + 1;
+
   it.each([
     ['Objekt', 'select', 'property:1'],
-    ['Von', 'input', '2026-02-01'],
-    ['Bis', 'input', '2026-11-30'],
-    ['Abrechnungsjahr', 'input', '2027'],
+    ['Von', 'input', `${nextYear}-02-01`],
+    ['Bis', 'input', `${nextYear}-11-30`],
+    ['Abrechnungsjahr', 'input', String(nextYear)],
   ])('clears an old run lookup error when %s changes', async (label, tag, value) => {
     const field = Array.from(container.querySelectorAll<HTMLLabelElement>('label'))
       .find(item => item.textContent?.startsWith('Objekt'))?.querySelector('select');

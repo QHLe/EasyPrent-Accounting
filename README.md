@@ -65,7 +65,7 @@ Typgenerierung.
 ## MCP-Server
 
 EasyPrent Accounting stellt einen [Model Context Protocol](https://modelcontextprotocol.io/)-Server
-über das offizielle Python-MCP-SDK (`FastMCP`) bereit. Er unterstützt sowohl
+über das offizielle Python-MCP-SDK (`mcp>=2`, `MCPServer`) bereit. Er unterstützt sowohl
 **Stdio** als auch **Streamable HTTP** und deckt alle fachlichen Lese- und
 Schreiboperationen ab (Bestands-, Mieter-, Zähler-, Kosten-, Jahreskosten-,
 Abschreibungs-, Abrechnungslauf-, Zahlungs-, Dokument- und Einstellungsdaten
@@ -128,6 +128,31 @@ Optional lässt sich der MCP-Server auch eigenständig per Streamable HTTP start
 ```bash
 easyprent-accounting mcp --transport streamable-http --host 127.0.0.1 --port 8021
 ```
+
+### Wiederverwendung im Management-Suite-Host (`/mcp`)
+
+Für den gemeinsamen Betrieb im `Management_Suite`-Host stellt
+`easyprent_accounting.mcp_server` den Helper `register_mcp_tools(...)` bereit:
+
+```python
+from mcp.server.mcpserver import MCPServer
+from easyprent_accounting.mcp_server import register_mcp_tools
+
+register_mcp_tools(
+    host_mcp_server,
+    config,
+    gnucash_reader=ledger_reader,
+    paperless=archive_adapter,
+    include_resources=True,
+    tool_name_prefix="realestate_",
+)
+```
+
+Über `RealEstateSuiteModule.register_mcp_tools(mcp, ctx, *, include_resources=True, tool_name_prefix="")`
+lassen sich alle fachlichen EasyPrent-Tools direkt aus dem `SuiteContext`
+(`ctx.module_db_path("realestate")`, `LedgerPort` via `SuiteLedgerReader` und
+`ArchivePort` via `SuiteArchiveAdapter`) auf dem gemeinsamen `/mcp`-Server des
+Suite-Hosts registrieren.
 
 ## Kosten erfassen
 
